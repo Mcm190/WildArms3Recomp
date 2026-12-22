@@ -110,7 +110,7 @@ def document():
     for i, (title, text, points, icon, kind, trigger) in enumerate(LIST, 1):
         a = {"id": i, "title": title, "description": text, "points": points, "icon": icon, "trigger": trigger}
         out.append({**a, "type": kind} if kind else a)
-    return {"format": 1, "game": "wildarms3", "source": "memory", "console": "ps2", "copies": ["SCUS-97203"], "versions": ">=0.1.0", "rich_presence": RICH, "achievements": out}
+    return {"format": 1, "game": "wildarms3recomp", "source": "memory", "console": "ps2", "copies": ["SCUS-97203"], "versions": ">=0.1.0", "rich_presence": RICH, "achievements": out}
 
 
 if __name__ == "__main__":

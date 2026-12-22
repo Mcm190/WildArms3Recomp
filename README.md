@@ -49,7 +49,7 @@ Escape, F1 or both stick buttons (L3 + R3) open the PC options at any time:
 - Keyboard and mouse, keyboard only, or controller. Every key and button can be changed, and the mouse and the right stick can turn the camera.
 - Rumble, volume, quick saves next to the game's own memory card saves.
 
-- 27 [achievements](docs/ACHIEVEMENTS.md) for RecompLauncher, after the PS4 trophies. They appear once RecompLauncher has accepted the list, which has not been sent in yet.
+- 27 [achievements](docs/ACHIEVEMENTS.md) for RecompLauncher, after the PS4 trophies. They appear once RecompLauncher has accepted the list, which was sent in on 22 December 2026.
 
 ## Building from source
 

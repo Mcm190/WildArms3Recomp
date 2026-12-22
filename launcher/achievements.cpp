@@ -24,7 +24,7 @@ std::uint32_t read_ram(std::uint32_t address, std::uint8_t *out, std::uint32_t n
 }  // namespace
 
 void wa3::start_achievements() {
-    rl_ach_set_info("wildarms3", WA3_VERSION);
+    rl_ach_set_info("wildarms3recomp", WA3_VERSION);
     rl_ach_init("ps2", read_ram, nullptr);
     ps2::os::at_exit([] { rl_ach_shutdown(); });
     // Development: WA3_ACH_TEST=tools/achievements.json checks the list without the launcher.

@@ -13,7 +13,8 @@
 - [x] AppImage and Windows zip, made without any game data, also by GitHub
 - [x] RecompLauncher manifest (checked against its rules, not yet tried in RecompLauncher itself)
 - [x] 27 achievements with rules, each seen to unlock ([how](ACHIEVEMENTS.md))
-- [ ] Achievement list sent to RecompLauncher, whose team has to accept it
+- [x] Achievement list sent to RecompLauncher (22 December 2026)
+- [ ] Achievement list accepted by its team
 - [ ] Played through from start to end
 
 ## Known problems

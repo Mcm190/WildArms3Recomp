@@ -2,7 +2,7 @@
 
 For RecompLauncher, through its Recomp Achievements library (`lib/recomp_achievements`). Based on the PS4 release's trophies ([list](https://psnprofiles.com/trophies/4723-wild-arms-3); conditions from [metagame.guide](https://metagame.guide/wild-arms-3-ps4/trophy-guide)). The PS4's 28th, for having all the others, is left out: RecompLauncher marks a game Mastered by itself.
 
-The list is `tools/achievements.json`, written by `tools/make_achievements.py`, where the rules are. **RecompLauncher sends its own hosted copy to the game, and its team checks every list before it goes live**, so the achievements appear for players only once it has been submitted there. Started without RecompLauncher, the game has no achievements.
+The list is `tools/achievements.json`, written by `tools/make_achievements.py`, where the rules are. **RecompLauncher sends its own hosted copy to the game, and its team checks every list before it goes live**, so the achievements appear for players only once it has been accepted there. It was sent in on 22 December 2026. Started without RecompLauncher, the game has no achievements.
 
 Every rule has been seen to unlock in the running game. Nobody has played the whole game with them yet: most were tested by setting the game's own values from outside, the fights by jumping to them with a strong party.
 
