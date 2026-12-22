@@ -6,13 +6,11 @@ A static recompilation of **Wild Arms 3** (PlayStation 2, USA, SCUS-97203) for L
 
 **No game code or data is in this repository**, and none will be in any release. You need your own copy of the game.
 
-> In development. The game boots and plays, but it has not been played through and there is no public release yet. See [docs/STATUS.md](docs/STATUS.md).
-
 ## Playing
 
 You need an **.iso of your own Wild Arms 3 disc: the USA release, SCUS-97203** (2.68 GB). Other releases are not supported.
 
-1. Start the program: the `.AppImage` on Linux and Steam Deck, `WildArms3Recomp.exe` from the unpacked `.zip` on Windows.
+1. Download the latest version from [Releases](../../releases) and start it: the `.AppImage` on Linux and Steam Deck, `WildArms3Recomp.exe` from the unpacked `.zip` on Windows.
 2. Choose your disc image, and the folder for the built game and your saves.
 3. Press **Build the Game**. It happens once and takes a few minutes; everything it needs is in the download.
 4. Play. From then on the program goes to a screen with Play already chosen.
@@ -71,8 +69,8 @@ tools/build_windows.sh
 That is the build for working on the project, with the game code inside. The downloads hold no game code and are made without a disc:
 
 ```sh
-tools/build_release.sh --container linux 0.1.0 dist   # the AppImage, in an Ubuntu 24.04 container (podman)
-tools/build_release.sh windows 0.1.0 dist             # the Windows zip
+tools/build_release.sh --container linux 1.0.0 dist   # the AppImage, in an Ubuntu 24.04 container (podman)
+tools/build_release.sh windows 1.0.0 dist             # the Windows zip
 ```
 
 The `.exe` needs no DLLs beside it. It is tested under Proton, not yet on a Windows PC.
