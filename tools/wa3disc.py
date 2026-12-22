@@ -6,6 +6,8 @@
                                       <outdir>/overlays/<base>_<name>.bin and
                                       its function entry points to
                                       <outdir>/overlay_entries.txt
+  wa3disc.py vu1 <iso> <outdir>       write the game's VU1 programs, one memory
+                                      image per program, for vurecomp
   wa3disc.py list <iso>               print the overlay catalogue
 
 The game keeps its overlays uncompressed in three archives. Each slot starts
@@ -186,8 +188,42 @@ def write_overlays(iso, out):
     return count, len(lines)
 
 
+# The two sets of VU1 programs in SCUS_972.03: file offsets of the VIF MPG tags that upload them. Each upload is one program,
+# started at its first instruction (VIF MSCALF), and the game never changes them afterwards.
+VU1_SETS = (
+    (0x1AE78C, 0x1AE7F4, 0x1AEB3C, 0x1AEE34, 0x1AF144, 0x1AF4B4, 0x1AF794, 0x1AFAFC, 0x1AFB54, 0x1AFB9C, 0x1AFBD4, 0x1AFC0C),
+    (0x1AFCAC, 0x1AFD14, 0x1B0044, 0x1B031C, 0x1B059C, 0x1B087C, 0x1B08D4, 0x1B0924, 0x1B095C, 0x1B0994),
+)
+VU1_MEMORY = 0x4000
+
+
+def vu1_images(exe, sets=VU1_SETS):
+    """[(set number, entry address, the 16 KB of VU1 program memory)]"""
+    out = []
+    for number, tags in enumerate(sets, 1):
+        memory, entries = bytearray(VU1_MEMORY), []
+        for at in tags:
+            tag = struct.unpack_from('<I', exe, at)[0] if at + 4 <= len(exe) else 0
+            start, size = (tag & 0xFFFF) * 8, (tag >> 16 & 0xFF or 256) * 8
+            if tag >> 24 != 0x4A or start + size > VU1_MEMORY or at + 4 + size > len(exe):
+                raise DiscError('no VU1 program at %#x of the executable' % at)
+            memory[start:start + size] = exe[at + 4:at + 4 + size]
+            entries.append(start)
+        out += [(number, entry, bytes(memory)) for entry in entries]
+    return out
+
+
+def write_vu1(iso, out):
+    os.makedirs(out, exist_ok=True)
+    images = vu1_images(iso.read('SCUS_972.03'))
+    for number, entry, memory in images:
+        with open(os.path.join(out, '%016X_%04X.bin' % (number, entry)), 'wb') as f:
+            f.write(memory)
+    return len(images)
+
+
 def main(argv):
-    if len(argv) < 3 or argv[1] not in ('check', 'overlays', 'list') or len(argv) != (4 if argv[1] == 'overlays' else 3):
+    if len(argv) < 3 or argv[1] not in ('check', 'overlays', 'vu1', 'list') or len(argv) != (4 if argv[1] in ('overlays', 'vu1') else 3):
         sys.exit(__doc__)
     try:
         iso = Iso(argv[2])
@@ -197,6 +233,8 @@ def main(argv):
         elif argv[1] == 'list':
             for o in catalogue(iso):
                 print('%3d  %08x  text %6x  data %5x  bss %5x  %4d entries  %s' % (o.id, o.base, o.text, o.data, o.bss, len(o.entries()), o.name))
+        elif argv[1] == 'vu1':
+            print('%d VU1 programs' % write_vu1(iso, argv[3]))
         else:
             print('%d overlays, %d entry points' % write_overlays(iso, argv[3]))
     except (DiscError, OSError) as e:

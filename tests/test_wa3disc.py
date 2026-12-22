@@ -138,5 +138,22 @@ class Disc(unittest.TestCase):
             w.Iso(path)
 
 
+class Vu1(unittest.TestCase):
+    def exe(self):
+        # two uploads: 2 instructions to 0x0, 1 instruction to 0x80
+        return bytes(16) + struct.pack('<I', 0x4A020000) + b'A' * 16 + struct.pack('<I', 0x4A010010) + b'B' * 8
+
+    def test_images(self):
+        got = w.vu1_images(self.exe(), ((16, 36),))
+        self.assertEqual([(n, e) for n, e, _ in got], [(1, 0), (1, 0x80)])
+        m = got[0][2]
+        self.assertEqual((len(m), m[:16], m[16:0x80], m[0x80:0x88]), (0x4000, b'A' * 16, bytes(0x70), b'B' * 8))
+
+    def test_wrong_executable(self):
+        for sets in (((0,),), ((1000,),)):
+            with self.assertRaises(w.DiscError):
+                w.vu1_images(self.exe(), sets)
+
+
 if __name__ == '__main__':
     unittest.main()

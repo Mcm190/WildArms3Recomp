@@ -18,7 +18,8 @@ DOOR = re.compile(rb"(?=\x10([\x00-\x60])\x00(..)(..)(..)(..)(..))", re.S)  # (?
 # SCUS-97203: next map, next room, state of the change (-1 starts it), how it loads, the place x y z and the direction
 NEXT_MAP, NEXT_ROOM, CHANGE, HOW, PLACE = 0x664898, 0x66489A, 0x4DFC40, 0x4DFC44, 0x668DA4
 
-ENTRANCE = {0: 204, 2: 155, 3: 161, 5: 172, 7: 186, 9: 195}  # towns: the street (the jump script leads into their cutscenes)
+# Towns: the street. 155, 251 and other low numbers are leftover copies: the script there shows picture 18 as the area's name, which is another texture.
+ENTRANCE = {0: 204, 1: 924, 2: 927, 3: 931, 4: 934, 5: 937, 7: 942, 9: 947}
 
 
 def names():

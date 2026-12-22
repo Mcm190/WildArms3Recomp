@@ -20,6 +20,8 @@ ln -sfn "$(readlink -f "$iso")" "$game/disc.iso"
 for f in SYSTEM.CNF SCUS_972.03; do "${py[@]}" -I "$ROOT/scripts/disc.py" extract "$game/disc.iso" "$game/disc" "$f" > /dev/null; done
 rm -rf "$game/overlays"
 "${py[@]}" -I "$top/tools/wa3disc.py" overlays "$game/disc.iso" "$game"
+rm -rf "$game/vu1_disc"
+"${py[@]}" -I "$top/tools/wa3disc.py" vu1 "$game/disc.iso" "$game/vu1_disc"
 elf="$game/disc/SCUS_972.03"
 
 echo "== translate"
@@ -29,7 +31,7 @@ cat "$game/overlay_entries.txt" "$top/config/entries.txt" "$game/entries_found.t
 # Into a fresh folder, then only changed files are copied, so an unchanged unit is not compiled again.
 fresh="$generated.new"; rm -rf "$fresh"; mkdir -p "$fresh" "$generated"
 "$tools/eerecomp" "$elf" --entries "$game/entries.txt" --overlays "$game/overlays" --out "$fresh" | tail -4
-"$tools/vurecomp" "$game/vu1" "$fresh" --vu0-dir "$game/vu0" --elf "$elf" | tail -1
+"$tools/vurecomp" "$game/vu1_disc" "$fresh" --vu0-dir "$game/vu0" --elf "$elf" | tail -1
 rsync -rc --delete "$fresh/" "$generated/"; rm -rf "$fresh"
 
 echo "== compile"
