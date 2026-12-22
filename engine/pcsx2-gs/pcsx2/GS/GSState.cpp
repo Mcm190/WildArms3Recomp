@@ -5863,16 +5863,34 @@ __forceinline void GSState::KeepShape(u32 head, u32 tail, u32 xy_tail)
 		if (tail - head < 2)
 			return;
 		GSVertex* first = &vtx.buff[tail - 2];
-		const s32 a = static_cast<s32>(first->XYZ.X) - offset, b = static_cast<s32>(last->XYZ.X) - offset;
-		if (std::min(a, b) <= 0 && std::max(a, b) >= right)
+		s32 a = static_cast<s32>(first->XYZ.X) - offset, b = static_cast<s32>(last->XYZ.X) - offset;
+		const s32 lo = std::min(a, b), hi = std::max(a, b);
+		if (lo <= 0 && hi >= right)
 			return; // the whole width: a fade, a background
-		const s32 edge = std::abs(b - a) > 64 * 16 ? 4 * 16 : 0; // (a large one may stick out by some pixels: the company's logo)
-		if (std::max(a, b) <= edge || std::min(a, b) >= right - edge)
+		if (hi <= 0 || lo >= right)
 			return; // parked beside the picture: it must not come into view
-		const bool in_world = !overlay || z == 0xFFFFB6 || z == 0xFFFFC1; // dust, and the balloons over heads: they stay where they are
-		const s32 around = in_world ? (a + b) / 2 : middle;
-		place(first, 2, narrow(a, around));
-		place(last, 1, narrow(b, around));
+		if (!overlay || z == 0xFFFFB6 || z == 0xFFFFC1)
+		{
+			// dust, and the balloons over heads: they stay where they are in the 3D world
+			place(first, 2, narrow(a, (a + b) / 2));
+			place(last, 1, narrow(b, (a + b) / 2));
+			return;
+		}
+		if ((lo < 0 || hi > right) && (!PRIM->TME || PRIM->FST))
+		{
+			// what sticks out of the picture is cut off, or it would come into view (the end of the company's logo)
+			const auto cut = [&, a0 = a, b0 = b, u0 = static_cast<s32>(first->U), u1 = static_cast<s32>(last->U)](GSVertex* v, s32& x) {
+				const s32 to = std::clamp(x, 0, right);
+				if (to == x)
+					return;
+				v->U = static_cast<u16>(std::clamp<s64>(u0 + static_cast<s64>(u1 - u0) * (to - a0) / (b0 - a0), 0, 0xFFFF));
+				x = to;
+			};
+			cut(first, a);
+			cut(last, b);
+		}
+		place(first, 2, narrow(a, middle));
+		place(last, 1, narrow(b, middle));
 	}
 	else if constexpr (prim != GS_POINTLIST && prim != GS_INVALID)
 	{
