@@ -1,2 +1,9 @@
 Vendored from https://github.com/exoteric33/ps2-native-recomp at 265be956a342a7da756eff627d2e4d972e4cf1ad (2026-12-20), GPL-3.0.
 Changes made for Wild Arms 3 are the later commits to this folder.
+
+## Our changes
+
+- `host/`: Escape and L3 + R3 open the PC options; Start is Enter on the keyboard; Select is not held back.
+- `pcsx2-gs/pcsx2/GS/GSState.cpp`, `Transfer`: a packed tag whose last loop ends with a piece of the packet no longer runs on past it (crash).
+- `pcsx2-gs/pcsx2/GS/GS.cpp`: the shared memory name holds the process id, so two games can start at the same time.
+- `runtime/src/system.cpp`: `PS2_POKE`, writes to the game's memory at a frame, for tests.

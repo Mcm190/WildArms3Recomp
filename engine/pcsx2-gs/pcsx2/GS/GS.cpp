@@ -1010,7 +1010,8 @@ void* GSAllocateWrappedMemory(size_t size, size_t repeat)
 {
 	pxAssert(s_shm_fd == -1);
 
-	const char* file_name = "/GS.mem";
+	const std::string shared_name = "/GS." + std::to_string(getpid()) + ".mem"; // two running games must not share it
+	const char* file_name = shared_name.c_str();
 	s_shm_fd = shm_open(file_name, O_RDWR | O_CREAT | O_EXCL, 0600);
 	if (s_shm_fd != -1)
 	{

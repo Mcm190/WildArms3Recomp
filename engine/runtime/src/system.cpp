@@ -329,6 +329,35 @@ void apply_patches(bool boot) {
         }
 }
 
+// PS2_POKE=<frame>:<address>:<bytes>:<value>[,...] (address and value in hex, bytes 1, 2, 4 or 8): writes a word of the game's memory once,
+// at the end of that frame. For tests that put the game into a situation (tools/tour.py jumps to a map with it), never used in play.
+void poke_words() {
+    static const char *spec = std::getenv("PS2_POKE");
+    if (!spec) return;
+    struct Poke {
+        std::uint64_t frame, value;
+        std::uint32_t address, bytes;
+    };
+    static const std::vector<Poke> pokes = [] {
+        std::vector<Poke> out;
+        for (const char *p = spec; *p;) {
+            unsigned long long frame = 0, value = 0;
+            unsigned address = 0, bytes = 0;
+            int used = 0;
+            if (std::sscanf(p, "%llu:%x:%u:%llx%n", &frame, &address, &bytes, &value, &used) != 4) {
+                std::fprintf(stderr, "[poke] cannot read \"%s\"\n", p);
+                break;
+            }
+            out.push_back({frame, value, address, bytes});
+            p += used;
+            if (*p == ',') ++p;
+        }
+        return out;
+    }();
+    for (const Poke &p : pokes)
+        if (p.frame == g_frames) write_patch_word(p.address, static_cast<std::uint8_t>(p.bytes), p.value);
+}
+
 // PS2_TRACK=address,length (hex, bytes of main memory): at every frame print the words of that range that changed since the
 // last frame ("[track] frame N addr value"), the first frame prints them all. For finding what a game keeps in a state variable.
 void track_words() {
@@ -473,6 +502,7 @@ void vblank() {
     latch_pads();
     quick::frame_check();
     apply_patches(false);
+    poke_words();
     track_words();
     ee::live::frame_tick();   // code windows that settled are translated in the background, finished libraries come in here (docs/gvz.md)
     path1_vblank_fence();

@@ -3399,6 +3399,11 @@ void GSState::Transfer(const u8* mem, u32 size)
 						} while (path.StepReg() && size > 0 && path.reg != 0);
 					}
 
+					// The packet came in pieces and this one ended the tag's last loop, or ran out here: nothing is left to do. The loops
+					// below run at least once and would count down past zero, through all of memory (Wild Arms 3, scene E04).
+					if (path.nloop == 0 || size == 0)
+						break;
+
 					// all data available? usually is
 
 					total = path.nloop * path.nreg;
