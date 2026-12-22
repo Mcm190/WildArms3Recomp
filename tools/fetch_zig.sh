@@ -16,7 +16,7 @@ linux)
     Z=zig-x86_64-linux-0.17.0
     fetch "https://ziglang.org/download/0.17.0/$Z.tar.xz" 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026 "$Z.tar.xz"
     if [ ! -x build/zig/zig ]; then
-        rm -rf "$DL/$Z" && tar -xJf "$DL/$Z.tar.xz" -C "$DL" && rm -rf build/zig && mv "$DL/$Z" build/zig
+        rm -rf "$DL/$Z" && tar --no-same-owner -xJf "$DL/$Z.tar.xz" -C "$DL" && rm -rf build/zig && mv "$DL/$Z" build/zig
     fi
     echo "ok: build/zig" ;;
 windows)

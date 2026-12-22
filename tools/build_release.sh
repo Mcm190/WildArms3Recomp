@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "$1" = --container ]; then
   shift; platform="$1"; mkdir -p "$3" build/dl; out="$(cd "$3" && pwd)"; work="$PWD/build/container-$platform"
-  rm -rf "$work"; git clone -q --depth 1 "file://$PWD" "$work"
+  [ ! -e "$work" ] || podman unshare rm -rf "$work"  # files made in the container may belong to its users
+  git clone -q --depth 1 "file://$PWD" "$work"
   exec podman run --rm --security-opt label=disable -v "$work:/src" -v "$PWD/build/dl:/src/build/dl" -v "$out:/out" -w /src docker.io/library/ubuntu:24.04 \
     bash -c "export DEBIAN_FRONTEND=noninteractive; tools/ubuntu_packages.sh $platform > /src/packages.log 2>&1 && git config --global --add safe.directory /src && tools/build_release.sh $platform $2 /out"
 fi
