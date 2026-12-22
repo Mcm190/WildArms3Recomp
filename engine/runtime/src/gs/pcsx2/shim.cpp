@@ -96,6 +96,9 @@ const char* ps2_shaderc_library()
 
 static const std::uint8_t* g_registers = nullptr;
 
+int ps2::gs::pcsx2::g_vsync_mode = 2;
+static GSVSyncMode vsync_mode() { return g_vsync_mode == 0 ? GSVSyncMode::Disabled : g_vsync_mode == 1 ? GSVSyncMode::FIFO : GSVSyncMode::Mailbox; }
+
 extern "C" bool ps2_pcsx2_gs_open(const char* renderer, std::uint8_t* registers)
 {
 	g_registers = registers;
@@ -136,7 +139,7 @@ extern "C" bool ps2_pcsx2_gs_open(const char* renderer, std::uint8_t* registers)
 		EmuConfig.GS.DisableFramebufferFetch = true;
 #endif
 	EmuConfig.GS.Renderer = type;
-	if (GSopen(EmuConfig.GS, type, registers, GSVSyncMode::Disabled, false))
+	if (GSopen(EmuConfig.GS, type, registers, vsync_mode(), false))
 	{
 		if (automatic)
 			std::fprintf(stderr, "[gs] automatic choice: %s\n", Pcsx2Config::GSOptions::GetRendererName(type));
@@ -147,7 +150,7 @@ extern "C" bool ps2_pcsx2_gs_open(const char* renderer, std::uint8_t* registers)
 	{
 		std::fprintf(stderr, "[gs] %s did not open, trying Direct3D 11\n", Pcsx2Config::GSOptions::GetRendererName(type));
 		EmuConfig.GS.Renderer = GSRendererType::DX11;
-		return GSopen(EmuConfig.GS, GSRendererType::DX11, registers, GSVSyncMode::Disabled, false);
+		return GSopen(EmuConfig.GS, GSRendererType::DX11, registers, vsync_mode(), false);
 	}
 #endif
 	return false;

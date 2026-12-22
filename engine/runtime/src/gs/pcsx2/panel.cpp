@@ -5,6 +5,7 @@
 #include "gs/pcsx2/pcsx2_gs.hpp"
 
 #include "GS/Renderers/Common/GSDevice.h"
+#include "GS/Renderers/Common/GSRenderer.h"
 #include "ImGui/ImGuiManager.h"
 #include "imgui.h"
 
@@ -22,6 +23,17 @@ struct Panel
 	GSTexture* texture = nullptr;
 	bool on = false;
 } g_panel;
+
+// Pictures between two of the game's: the picture before the shown one, laid over it half transparent.
+GSTexture* g_previous = nullptr;
+float g_previous_strength = 0;
+
+void drop_previous()
+{
+	if (g_previous)
+		g_gs_device->Recycle(g_previous);
+	g_previous = nullptr;
+}
 
 void drop_texture()
 {
@@ -60,12 +72,37 @@ void set_panel(const std::uint32_t* rgba, std::uint32_t width, std::uint32_t hei
 	upload();
 }
 
+// Right before a vsync: the shown picture becomes the one before.
+void keep_previous()
+{
+	GSTexture* shown = g_gs_device->GetCurrent();
+	if (!shown)
+		return drop_previous();
+	if (g_previous && g_previous->GetSize() != shown->GetSize())
+		drop_previous();
+	if (!g_previous)
+		g_previous = g_gs_device->CreateRenderTarget(shown->GetSize(), GSTexture::Format::Color, false);
+	GSTexture* tiny = g_previous ? g_gs_device->CreateRenderTarget(1, 1, GSTexture::Format::Color, false) : nullptr;
+	if (!tiny)
+		return drop_previous();
+	const GSVector4 all(0.0f, 0.0f, 1.0f, 1.0f);
+	g_gs_device->StretchRect(shown, all, g_previous, GSVector4(g_previous->GetRect()), ShaderConvert::TRANSPARENCY_FILTER, Nearest); // opaque
+	g_gs_device->StretchRect(g_previous, all, tiny, GSVector4(tiny->GetRect()), ShaderConvert::COPY, Nearest); // read once: from here on every API has it ready to be read
+	g_gs_device->Recycle(tiny);
+}
+
+void set_previous(float strength) { g_previous_strength = strength; }
+
 } // namespace ps2::gs::pcsx2
 
 using namespace ps2::gs::pcsx2;
 
 // Before the device goes: its textures go with it.
-void ImGuiManager::Shutdown(bool) { drop_texture(); }
+void ImGuiManager::Shutdown(bool)
+{
+	drop_texture();
+	drop_previous();
+}
 
 // In a new device, after the old one was lost while the panel was up.
 bool ImGuiManager::Initialize()
@@ -75,27 +112,52 @@ bool ImGuiManager::Initialize()
 	return true;
 }
 
+namespace {
+
+struct Rectangle
+{
+	ImDrawVert corners[4];
+	ImDrawCmd command;
+	ImDrawList list;
+};
+
+void place(Rectangle& r, GSTexture* texture, const GSVector4& at, const GSVector4& uv, float alpha)
+{
+	static ImDrawIdx order[6] = {0, 1, 2, 2, 1, 3};
+	const unsigned color = 0x00FFFFFFu | static_cast<unsigned>(alpha * 255.0f + 0.5f) << 24;
+	for (int i = 0; i < 4; i++)
+		r.corners[i] = {{i & 1 ? at.z : at.x, i & 2 ? at.w : at.y}, {i & 1 ? uv.z : uv.x, i & 2 ? uv.w : uv.y}, color};
+	r.command.ClipRect = {at.x, at.y, at.z, at.w};
+	r.command.ElemCount = 6;
+	r.command.TextureID = reinterpret_cast<ImTextureID>(texture->GetNativeHandle());
+	r.list.CmdBuffer = {1, &r.command};
+	r.list.IdxBuffer = {6, order};
+	r.list.VtxBuffer = {4, r.corners};
+}
+
+} // namespace
+
 const ImDrawData* ImGui::GetDrawData()
 {
-	static ImDrawVert corners[4];
-	static ImDrawIdx order[6] = {0, 1, 2, 2, 1, 3};
-	static ImDrawCmd command;
-	static ImDrawList list;
-	static ImDrawList* lists[1] = {&list};
+	static Rectangle previous, panel;
+	static ImDrawList* lists[2];
 	static ImDrawData data;
-	data.CmdListsCount = g_panel.on && g_panel.texture ? 1 : 0;
-	if (!data.CmdListsCount)
-		return &data;
-	const float x0 = static_cast<float>(g_panel.x), y0 = static_cast<float>(g_panel.y);
-	const float x1 = x0 + static_cast<float>(g_panel.width), y1 = y0 + static_cast<float>(g_panel.height);
-	for (int i = 0; i < 4; i++)
-		corners[i] = {{i & 1 ? x1 : x0, i & 2 ? y1 : y0}, {i & 1 ? 1.0f : 0.0f, i & 2 ? 1.0f : 0.0f}, 0xFFFFFFFFu};
-	command.ClipRect = {x0, y0, x1, y1};
-	command.ElemCount = 6;
-	command.TextureID = reinterpret_cast<ImTextureID>(g_panel.texture->GetNativeHandle());
-	list.CmdBuffer = {1, &command};
-	list.IdxBuffer = {6, order};
-	list.VtxBuffer = {4, corners};
-	data.CmdLists = {1, lists};
+	int count = 0;
+	if (g_previous && g_previous_strength > 0.004f)
+	{
+		GSVector4 uv, rect;
+		GSRenderer::LastRects(uv, rect);
+		place(previous, g_previous, rect, uv, g_previous_strength);
+		lists[count++] = &previous.list;
+	}
+	if (g_panel.on && g_panel.texture)
+	{
+		const float x0 = static_cast<float>(g_panel.x), y0 = static_cast<float>(g_panel.y);
+		const GSVector4 at(x0, y0, x0 + static_cast<float>(g_panel.width), y0 + static_cast<float>(g_panel.height));
+		place(panel, g_panel.texture, at, GSVector4(0.0f, 0.0f, 1.0f, 1.0f), 1.0f);
+		lists[count++] = &panel.list;
+	}
+	data.CmdListsCount = count;
+	data.CmdLists = {count, lists};
 	return &data;
 }

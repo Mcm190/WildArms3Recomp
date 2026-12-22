@@ -41,6 +41,8 @@ public:
 	virtual void UpdateRenderFixes();
 
 	virtual void VSync(u32 field, bool registers_written, bool idle_frame);
+	static bool s_skip_present; // the coming vsync makes its picture but does not show it (30 pictures a second)
+	static void LastRects(GSVector4& uv, GSVector4& rect); // what the last present showed, and where in the window
 	virtual bool CanUpscale() { return false; }
 	virtual float GetUpscaleMultiplier() { return 1.0f; }
 	virtual float GetTextureScaleFactor() { return 1.0f; }

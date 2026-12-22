@@ -466,7 +466,7 @@ int main() {
             t[0].name = "A", t[1].name = "B";
             quickmenu::Row heading, one, two, line;
             heading.kind = Kind::heading, heading.label = "H";
-            one.kind = Kind::choice, one.id = Id::scale, one.label = "R", one.options = {"1", "2", "3"}, one.chosen = resolution;
+            one.kind = Kind::choice, one.id = Id::resolution, one.label = "R", one.options = {"1", "2", "3"}, one.chosen = resolution;
             two.kind = Kind::slider, two.id = Id::volume, two.label = "V", two.chosen = 10;
             line.kind = Kind::binding, line.id = Id::binding, line.label = "Cross", line.action = keymap::Cross;
             t[0].rows = {heading, one, two}, t[1].rows = {line};
@@ -475,9 +475,9 @@ int main() {
         quickmenu::Menu menu;
         menu.open();
         menu.set_tabs(tabs(1));
-        check(menu.row() && menu.row()->id == Id::scale, "opens on the first row that is no heading");
+        check(menu.row() && menu.row()->id == Id::resolution, "opens on the first row that is no heading");
         const quickmenu::Event right = menu.side(1);
-        check(right.id == Id::scale && right.value == 2, "right: the next choice");
+        check(right.id == Id::resolution && right.value == 2, "right: the next choice");
         menu.set_tabs(tabs(2));
         check(menu.side(1).id == Id::none, "right at the last choice: nothing");
         check(menu.choose().value == 0, "Enter goes round");
@@ -485,6 +485,23 @@ int main() {
         check(menu.side(1).id == Id::none && menu.side(-1).value == 9, "a slider stops at its end");
         menu.move(1);
         check(!menu.row() && menu.choose().id == Id::none && menu.choose().id == Id::quit, "Quit Game asks once");
+        {
+            std::vector<quickmenu::Tab> list = tabs(1);
+            list[0].rows[1].kind = Kind::dropdown;
+            quickmenu::Menu m;
+            m.open();
+            m.set_tabs(list);
+            check(m.choose().id == Id::none && m.side(1).id == Id::none, "a dropdown opens; left and right do nothing in it");
+            m.move(1);
+            const quickmenu::Event picked = m.choose();
+            check(picked.id == Id::resolution && picked.value == 2 && !m.back(), "down and Enter pick the next one and close it");
+            m.choose();
+            check(m.back() && !m.back() && m.row()->id == Id::resolution, "Esc closes only the list");
+            quickmenu::Picture shown;
+            m.choose();
+            m.draw(1280, 720, shown);
+            check(m.click(1200, 400).id == Id::none && !m.back(), "a click beside the list closes it");
+        }
         menu.turn_tab(1);
         menu.side(1);
         const quickmenu::Event wait = menu.choose();
@@ -533,8 +550,8 @@ int main() {
         keymap::parse(text, back, problems);
         check(problems.empty() && back.pads[keymap::Cross] == c.pads[keymap::Cross] && back.pads[keymap::Circle] == c.pads[keymap::Circle] &&
                   back.pads[keymap::L1] == std::vector<int>{keymap::kPadLeftTrigger}, "written and read again");
-        keymap::parse("aspect = 21:9\nvolume = 40\nrumble = 120\naspect = 1:1\npad_cross = nothing\n", back, problems);
-        check(problems.size() == 3 && back.aspect > 2.3f && back.volume == 40 && back.rumble == 100, "wrong values are left out: %zu problems", problems.size());
+        keymap::parse("aspect = 21:9\nresolution = 1440\nvsync = on\nframe_rate = screen\nvolume = 40\nrumble = 120\naspect = 1:1\npad_cross = nothing\n", back, problems);
+        check(problems.size() == 3 && back.aspect > 2.3f && back.volume == 40 && back.resolution == 1440 && back.vsync == 1 && back.frame_rate == 0 && back.rumble == 100, "wrong values are left out: %zu problems", problems.size());
     }
 
     unplug(0);

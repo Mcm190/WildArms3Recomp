@@ -90,6 +90,9 @@ struct Backend {
     BackendStats (*stats)();
     double (*busy_ms)();  // the chip's time since the start, with a window or BackendOptions::stats; else 0
     void (*close)();
+    void (*set_vsync)(int mode);     // 0 off, 1 on, 2 fast (no tearing and no waiting); also before open
+    void (*set_rate)(double rate);   // pictures a second in the window: about 30, 60, or more with mixtures of two pictures between the game's
+    double (*between)();             // on the drawing thread, between two pictures: shows such a mixture when it is time; milliseconds to the next
 };
 
 void offer(const Backend &backend);  // host/main.cpp: one is linked into this program; PS2_GS=<its name> takes it

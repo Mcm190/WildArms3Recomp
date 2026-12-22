@@ -117,6 +117,9 @@ public:
     // Drop what is waiting (a state was loaded); the device thread does it before its next block.
     void flush() { flush_.store(true, std::memory_order_relaxed); }
 
+    // The game stands still (the PC options are open): what is waiting stays, the sound fades out, and fades in again afterwards.
+    void hold(bool on) { held_.store(on, std::memory_order_relaxed); }
+
     // ---- device thread. Fills `frames` frames. `overlay` (may be null) is applied to the whole block, before the taps see it.
     void render(std::int16_t *out, std::size_t frames, double now, void (*overlay)(std::int16_t *, std::size_t) = nullptr);
 
@@ -136,7 +139,7 @@ private:
 
     PipeConfig config_;
     Stretcher stretcher_;
-    std::atomic<bool> flush_{false};
+    std::atomic<bool> flush_{false}, held_{false};
     std::atomic<double> position_{0.0}, tempo_{1.0}, last_push_{-1.0};
     std::atomic<double> device_block_ms_{0.0};  // callback granularity, for recovery headroom
     std::atomic<double> rate_{1.0}, frame_gap_{0.0};  // from the emulation thread: speed of the game, longest recent frame (seconds)

@@ -28,6 +28,9 @@ void set_game(std::string serial, std::uint32_t crc, std::string title);
 
 // Our quick menu or a message over the shown picture (panel.cpp): straight alpha, red in the low byte, its top left corner at x, y in window
 // pixels. nullptr takes it away.
+void keep_previous();
+void set_previous(float strength);
+extern int g_vsync_mode; // 0 off, 1 on, 2 fast
 void set_panel(const std::uint32_t* rgba, std::uint32_t width, std::uint32_t height, std::uint32_t x, std::uint32_t y);
 
 // The library's messages go to stderr as "[gs] ...": 0 none, 1 errors, 2 warnings, 3 information (the default), 4 more.

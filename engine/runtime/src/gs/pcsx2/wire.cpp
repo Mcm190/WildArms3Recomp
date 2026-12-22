@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
 
 // The depth round trip's copy of a depth target, the size of the target's texture, so that it is read at the same samples.
@@ -492,6 +493,20 @@ void reset(bool power_on)
 		std::memset(g_gs_renderer->m_mem.m_vm8, 0, GSLocalMemory::m_vmsize);
 }
 
+using Clock = std::chrono::steady_clock;
+double g_rate = 60, g_mixed = 1; // pictures a second; how much of the newest picture the shown one has
+Clock::time_point g_vsync_at, g_next;
+
+void mix(double since_vsync)
+{
+	constexpr double kFrame = 1001.0 / 60000.0;
+	g_mixed = (since_vsync + 1 / g_rate) / kFrame;
+	if (g_mixed > 0.97)
+		g_mixed = 1;
+	set_previous(static_cast<float>(1 - g_mixed));
+	g_next = g_vsync_at + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(since_vsync + 1 / g_rate));
+}
+
 void vsync(const PrivRegs& regs)
 {
 	// 15 registers, 16 bytes apart from 0x12000000, in the struct's order
@@ -501,7 +516,45 @@ void vsync(const PrivRegs& regs)
 	// CSR as PCSX2's core has it at this call: FIELD still the old one, the other of the field handed over (its MTGS.cpp)
 	const std::uint64_t csr = regs.field ? 0 : 0x2000;
 	std::memcpy(g_registers + 0x1000, &csr, 8);
+	// 30: every second picture is not shown. More than 60: between two pictures of the game mixtures of them are shown (between), the first
+	// one right now.
+	static unsigned count = 0;
+	GSRenderer::s_skip_present = g_rate > 0 && g_rate < 45 && (++count & 1);
+	g_mixed = 1;
+	if (g_rate > 75)
+	{
+		keep_previous();
+		g_vsync_at = Clock::now();
+		mix(0);
+	}
+	else
+	{
+		set_previous(0);
+	}
 	GSvsync(static_cast<u32>(regs.field), true);
+}
+
+void set_vsync(int mode)
+{
+	g_vsync_mode = mode;
+	if (g_gs_device)
+		GSSetVSyncMode(mode == 0 ? GSVSyncMode::Disabled : mode == 1 ? GSVSyncMode::FIFO : GSVSyncMode::Mailbox, false);
+}
+
+void set_rate(double rate) { g_rate = rate; }
+
+// On the drawing thread, as often as it likes: shows the next mixture when it is time. Returns the milliseconds until there is one again.
+double between()
+{
+	if (g_mixed >= 1 || !g_gs_renderer)
+		return 1000;
+	const auto left = [] { return std::chrono::duration<double, std::milli>(g_next - Clock::now()).count(); };
+	if (left() <= 0)
+	{
+		mix(std::chrono::duration<double>(g_next - g_vsync_at).count());
+		GSPresentCurrentFrame();
+	}
+	return g_mixed >= 1 ? 1000 : std::max(0.0, left());
 }
 
 void read_image(std::uint8_t* data, std::uint32_t qwords)
@@ -801,7 +854,8 @@ void close()
 const Backend& backend()
 {
 	static const Backend b = {"pcsx2", open, transfer, end_packet, gif_reset, reset, vsync, read_image, trip_save, trip_restore, trip_read, transfer_registers, picture, attach, resize_window,
-		present_again, set_panel, kMaxScale, set_scale, set_aspect, wait_idle, load, save, load_paths, stats, busy_ms, close};
+		present_again, set_panel, kMaxScale, set_scale, set_aspect, wait_idle, load, save, load_paths, stats, busy_ms, close,
+		set_vsync, set_rate, between};
 	return b;
 }
 

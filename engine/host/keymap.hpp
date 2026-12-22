@@ -47,6 +47,9 @@ struct Config {
     int volume = 100;          // percent
     int mute_background = 0;   // 1: no sound while another window is in front
     int fullscreen = -1;       // -1 when the file has no line
+    int resolution = 0;        // lines of the picture (448 the console's own, 1080, 2160, ...), 0: what the window needs
+    int vsync = 2;             // 0 off, 1 on, 2 fast
+    int frame_rate = 60;       // pictures a second: 30, 60, 120; 0 the screen's own rate
     float aspect = -1;         // width to height; 0 the window's own shape, -1 when the file has no 'aspect' line
     int widescreen = -1;       // the quick menu's widescreen switch: 1 on (16:9), 0 off (4:3), -1 when the file has no 'widescreen' line
 };

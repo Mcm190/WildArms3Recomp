@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -406,10 +407,28 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             switch_setting(name == "mutebackground" ? config.mute_background : name == "mousecamera" ? config.mouse_camera : name == "stickcamera" ? config.stick_camera : config.fullscreen);
             continue;
         }
+        if (name == "resolution") {
+            if (squash(value) == "window") config.resolution = 0;
+            else if (squash(value) == "original") config.resolution = 448;
+            else number_setting(config.resolution, 448, 4320);
+            continue;
+        }
+        if (name == "vsync") {
+            const std::string v = squash(value);
+            if (v == "off" || v == "on" || v == "fast") config.vsync = v == "off" ? 0 : v == "on" ? 1 : 2;
+            else bad("vsync is off, on or fast, ignored");
+            continue;
+        }
+        if (name == "framerate") {
+            const std::string v = squash(value);
+            if (v == "30" || v == "60" || v == "120" || v == "screen") config.frame_rate = v == "screen" ? 0 : std::atoi(v.c_str());
+            else bad("frame_rate is 30, 60, 120 or screen, ignored");
+            continue;
+        }
         if (name == "aspect") {
             double w = 0, h = 1;
             if (squash(value) == "window") config.aspect = 0;
-            else if (std::sscanf(value.c_str(), "%lf:%lf", &w, &h) >= 1 && h > 0 && w / h >= 1.33 && w / h <= 4.0) config.aspect = static_cast<float>(w / h);
+            else if (std::sscanf(value.c_str(), "%lf:%lf", &w, &h) >= 1 && h > 0 && w / h >= 1.33 && w / h <= 4.0) config.aspect = std::fabs(w / h - 21.0 / 9.0) < 0.001 ? 64.0f / 27.0f : static_cast<float>(w / h);  // what is sold as 21:9
             else bad("aspect is window or a shape from 4:3 to 4:1, ignored");
             continue;
         }
@@ -533,6 +552,12 @@ std::string default_file_text() {
         "\n# The shape of the picture: window (as the window is), 4:3 (as on the console), 16:9, 21:9, 32:9. The game's camera shows more\n"
         "# to the sides in a wide picture. fullscreen is on or off.\n"
         "# aspect = window\n"
+        "\n# How many lines the picture is drawn with: window (as many as the window needs), original (448), 720, 1080, 1440, 2160 (4K), 2880.\n"
+        "# resolution = window\n"
+        "# vsync is fast (no tearing, no waiting), on (waits for the screen) or off. frame_rate is 30, 60 (the game's own), 120 or screen;\n"
+        "# above 60, mixtures of two pictures are shown between the game's.\n"
+        "# vsync = fast\n"
+        "# frame_rate = 60\n"
         "# fullscreen = off\n";
     t +=
         "\n# The mouse can also push a stick (off, left or right). Off: the mouse only clicks. On: the pointer is locked in the window\n"
@@ -551,9 +576,6 @@ std::string default_file_text() {
         "#   soft          a smooth blend, like an old TV\n"
         "#   soft_edges    soft, and the jagged stairs along edges are smoothed\n"
         "look = " + std::string(look_word(kDefaultLook)) + "\n"
-        "\n# The inner resolution: 1, 2, 3 or 4 times the console's (sharper, and more work for the graphics chip), up to 8 with the pcsx2\n"
-        "# renderer. Used when the game starts; the quick menu (F1) writes it here. PS2_SCALE, when it is set, wins over this line.\n"
-        "# scale = 4\n"
         "\n# Who draws the picture: pcsx2 (PCSX2's renderer, the default) or classic (a simpler one). Used when the game starts;\n"
         "# the quick menu (F1) changes it while the game runs and writes it here. PS2_GS, when it is set, wins over this line.\n"
         "# renderer = pcsx2\n"

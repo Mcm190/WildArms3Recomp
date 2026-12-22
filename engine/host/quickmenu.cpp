@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <tuple>
+#include <utility>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
@@ -129,6 +130,16 @@ public:
         return text(x + (w - width(s, size, face, spacing)) / 2, y, s, size, c, face, spacing);
     }
 
+    // a triangle that points down (or up), y is its middle
+    void arrow(float x, float y, float w, bool up, Color c) {
+        const int steps = std::max(3, px(w / 2));
+        for (int i = 0; i < steps; ++i) {
+            const int yy = px(y) - steps / 2 + (up ? steps - 1 - i : i);
+            for (int xx = px(x) + i; xx < px(x) + 2 * steps - i; ++xx)
+                if (xx >= cx0_ && xx < cx1_ && yy >= cy0_ && yy < cy1_) blend(xx, yy, c, 1);
+        }
+    }
+
     // words that go to the next line at `w`; *stars* make bold. Returns the height used.
     float paragraph(float x, float y, float w, const std::string &s, float size, Color c, float line) {
         float at = x, top = y;
@@ -223,7 +234,7 @@ constexpr const char *kSonyCross = "\xE2\x87\xA3", *kSonyCircle = "\xE2\x87\xA2"
 
 void Menu::open() {
     open_ = true;
-    quit_armed_ = capturing_ = pad_column_ = dragging_ = false;
+    quit_armed_ = capturing_ = pad_column_ = dragging_ = list_open_ = false;
     message_.clear();
     tab_ = selected_ = 0;
     scroll_ = 0;
@@ -280,6 +291,7 @@ void Menu::keep_visible() {
 
 void Menu::turn_tab(int step) {
     if (tabs_.empty()) return;
+    list_open_ = false;
     const int n = static_cast<int>(tabs_.size());
     tab_ = (tab_ + step + n) % n;
     quit_armed_ = false;
@@ -293,6 +305,11 @@ void Menu::move(int step) {
     if (tabs_.empty()) return;
     const std::vector<Row> &rows = tabs_[static_cast<std::size_t>(tab_)].rows;
     const int n = static_cast<int>(rows.size());
+    if (list_open_ && row()) {
+        const int items = std::max(1, static_cast<int>(row()->options.size()));
+        list_at_ = (list_at_ + step + items) % items;
+        return;
+    }
     quit_armed_ = false;
     message_.clear();
     do {
@@ -317,8 +334,8 @@ Event Menu::side(int step) {
         pad_column_ = step > 0 && !r->pad_fixed;
         return {};
     }
-    if (r->kind != Row::Kind::choice && r->kind != Row::Kind::slider) return {};
-    const int last = r->kind == Row::Kind::choice ? static_cast<int>(r->options.size()) - 1 : r->steps;
+    if (list_open_ || (r->kind != Row::Kind::choice && r->kind != Row::Kind::slider && r->kind != Row::Kind::dropdown)) return {};
+    const int last = r->kind != Row::Kind::slider ? static_cast<int>(r->options.size()) - 1 : r->steps;
     const int now = r->chosen < 0 && step < 0 ? r->chosen : std::clamp(r->chosen + step, 0, last);
     if (now == r->chosen) return {};
     message_.clear();
@@ -337,12 +354,19 @@ Event Menu::choose() {
     switch (r->kind) {
     case Row::Kind::button: return {r->id};
     case Row::Kind::choice: return {r->id, (r->chosen + 1) % std::max(1, static_cast<int>(r->options.size())), r->action, false};
+    case Row::Kind::dropdown:
+        list_open_ = !list_open_;
+        if (!list_open_) return list_at_ == r->chosen ? Event{} : Event{r->id, list_at_};
+        list_at_ = std::max(0, r->chosen);
+        return {};
     case Row::Kind::binding:
         capturing_ = true;
         return {Id::capture, 0, r->action, pad_column_};
     default: return {};
     }
 }
+
+bool Menu::back() { return std::exchange(list_open_, false); }
 
 // --- the pointer ---
 
@@ -359,6 +383,7 @@ int Menu::slider_value(const Hit &h, int x) const {
 
 bool Menu::hover(int x, int y) {
     const Hit *h = at(x, y);
+    if (list_open_) return h && h->what == Hit::What::item && std::exchange(list_at_, h->option) != h->option;
     if (!h || h->what == Hit::What::tab) return false;
     const int was = selected_, header = header_;
     const bool column = pad_column_;
@@ -377,6 +402,11 @@ bool Menu::hover(int x, int y) {
 
 Event Menu::click(int x, int y) {
     const Hit *found = at(x, y);
+    if (list_open_) {  // a click beside the list only closes it
+        if (found && found->what == Hit::What::item) return list_at_ = found->option, choose();
+        list_open_ = false;
+        return {};
+    }
     if (!found) return {};
     const Hit h = *found;
     hover(x, y);
@@ -406,6 +436,7 @@ Event Menu::drag(int x, int) {
 }
 
 void Menu::wheel(int step) {
+    if (list_open_) return move(-step);
     scroll_ -= static_cast<float>(step) * 60;
     clamp_scroll();
 }
@@ -458,7 +489,7 @@ void Menu::draw(int window_width, int window_height, Picture &out) {
     const std::vector<Row> &rows = tabs_[static_cast<std::size_t>(tab_)].rows;
     const float keys_x = x0 + rows_w * 0.47f, pads_x = x0 + rows_w * 0.76f;
     c.clip(x0, body_y, rows_w, body_height_);
-    float y = body_y + kPadding - scroll_;
+    float y = body_y + kPadding - scroll_, list_x = 0, list_y = 0, list_w = 0;
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const Row &r = rows[static_cast<std::size_t>(i)];
         const float h = row_height(r), top = y;
@@ -540,6 +571,18 @@ void Menu::draw(int window_width, int window_height, Picture &out) {
             hit(Hit::What::slider, i, 0, left, value_y - 16, w, 32);
             continue;
         }
+        if (r.kind == Row::Kind::dropdown) {
+            const float w = 340, box_h = 36, box_y = value_y - 18;
+            const bool open = here && list_open_;
+            c.box(left, box_y, w, box_h, Color{31, 39, 56}, 8);
+            c.frame(left, box_y, w, box_h, here ? kAccent : Color{58, 68, 92}, 8, 1.5f);
+            const std::string word = r.chosen >= 0 && r.chosen < static_cast<int>(r.options.size()) ? r.options[static_cast<std::size_t>(r.chosen)] : "";
+            c.text(left + 14, value_y, word, 16, kWhite, kBold, 0.4f);
+            c.arrow(left + w - 26, value_y, 12, open, here ? kAccent : kDim);
+            hit(Hit::What::box, i, 0, left, box_y, w, box_h);
+            if (open) list_y = box_y + box_h + 4, list_x = left, list_w = w;
+            continue;
+        }
         // the choices: smaller when they would not fit in one line
         float size = 15.5f, gap = 30, total = 0;
         for (;; size -= 0.75f, gap -= 3) {
@@ -564,6 +607,20 @@ void Menu::draw(int window_width, int window_height, Picture &out) {
         c.box(x0 + rows_w - 5, body_y + way * scroll_ / (total - body_height_), 3, bar, with_alpha(kDim, 110), 1.5f);
     }
     c.no_clip();
+    if (list_open_ && list_w > 0) {
+        const std::vector<std::string> &options = row()->options;
+        const float item = 34, h = item * static_cast<float>(options.size()) + 12;
+        const float ly = std::max(body_y + 6, std::min(list_y, body_y + body_height_ - h - 8));
+        c.box(list_x, ly, list_w, h, Color{20, 26, 40, 252}, 10);
+        c.frame(list_x, ly, list_w, h, Color{58, 68, 92}, 10, 1.5f);
+        for (int k = 0; k < static_cast<int>(options.size()); ++k) {
+            const float iy = ly + 6 + item * static_cast<float>(k);
+            if (k == list_at_) c.box(list_x + 6, iy, list_w - 12, item, with_alpha(kAccent, 60), 6);
+            c.text(list_x + 16, iy + item / 2, options[static_cast<std::size_t>(k)], 16, k == list_at_ || k == row()->chosen ? kWhite : kSoft, k == row()->chosen ? kBold : kRegular, 0.4f);
+            if (k == row()->chosen) c.box(list_x + list_w - 26, iy + item / 2 - 4, 8, 8, kAccent, 4);
+            hit(Hit::What::item, selected_, k, list_x, iy, list_w, item);
+        }
+    }
 
     // the right side: about the highlighted row
     c.box(x0 + rows_w, body_y, 1, body_height_, kLine);

@@ -46,6 +46,14 @@ std::unique_ptr<GSRenderer> g_gs_renderer;
 // Since we read this on the EE thread, we can't put it in the renderer, because
 // we might be switching while the other thread reads it.
 static GSVector4 s_last_draw_rect;
+static GSVector4 s_last_src_uv; // the part of the picture the window shows
+bool GSRenderer::s_skip_present = false;
+
+void GSRenderer::LastRects(GSVector4& uv, GSVector4& rect)
+{
+	uv = s_last_src_uv;
+	rect = s_last_draw_rect;
+}
 
 // Last time we reset the renderer due to a GPU crash, if any.
 static Common::Timer::Value s_last_gpu_reset_time;
@@ -630,6 +638,8 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 		}
 	}
 
+	skip_frame |= s_skip_present;
+
 	const bool blank_frame = !Merge(field);
 
 	m_last_draw_n = s_n;
@@ -665,6 +675,7 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 				src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
 				GetVideoMode() == GSVideoMode::SDTV_480P);
 			s_last_draw_rect = draw_rect;
+			s_last_src_uv = src_uv;
 
 			if (GSConfig.CASMode != GSCASMode::Disabled)
 			{
@@ -968,6 +979,7 @@ void GSRenderer::PresentCurrentFrame()
 				src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
 				GetVideoMode() == GSVideoMode::SDTV_480P));
 			s_last_draw_rect = draw_rect;
+			s_last_src_uv = src_uv;
 
 			const u64 current_time = Common::Timer::GetCurrentValue();
 			const float shader_time = static_cast<float>(Common::Timer::ConvertValueToSeconds(current_time - m_shader_time_start));

@@ -153,6 +153,7 @@ bool g_beep_on = true;
 // nothing until its buttons are all let go (the Enter or Cross that chose "Resume" must not reach the game).
 quickmenu::Menu g_menu;
 std::atomic<float> g_volume{1.0f};  // what the sound is multiplied with: the player's volume, or 0 behind other windows
+Uint32 g_resized = 0;  // when the window or the picture's shape last changed, 0: that is dealt with
 bool g_aspect_fixed = false;        // --aspect was given: keys.ini does not count
 std::atomic<bool> g_menu_hold{false};
 bool g_menu_redraw = false;  // show the picture again: the panel changed while the game sends none
@@ -937,13 +938,9 @@ void window_pixels(int &w, int &h) {
 // How far the menu's resolution goes: the painter's memory for more than 4x would be too large, PCSX2's renderer takes 8.
 int max_scale() {
     const ps2::gs::Backend *b = ps2::gs::backend_on() ? ps2::gs::g_backend.load() : nullptr;
-    return b ? static_cast<int>(b->max_scale) : 4;
-}
-
-// The resolution of now into keys.ini for the next start.
-void keep_scale(int scale) {
-    g_keys.scale = scale;
-    rewrite_keys_file([scale](const std::string &t) { return keymap::with_scale(t, scale); }, "resolution");
+    if (b) return static_cast<int>(b->max_scale);
+    static const bool chosen = ps2::gs::offered_backend() && ps2::os::env("PS2_GS") == ps2::gs::offered_backend();  // before it is open
+    return !g_gpu_present && chosen ? 8 : 4;
 }
 
 // The panel to the one who draws the window, nullptr: none.
@@ -981,6 +978,7 @@ void apply_aspect() {
     if (shape > 1.34f && ps2::gs::offered_backend()) shape *= 432.0f / 448.0f;
     shape = std::clamp(shape, 4.0f / 3.0f, 4.0f);
     if (std::fabs(shape - ps2::aspect_wanted()) > 0.002f) ps2::set_aspect(shape);
+    g_resized = SDL_GetTicks() | 1;  // the resolution follows when the window has kept its size for a moment (poll)
 }
 
 void keep_setting(const char *name, const std::string &value) {
@@ -993,7 +991,61 @@ struct Shape {
     const char *name, *word;  // in the menu, in keys.ini
     float value;
 };
-constexpr Shape kShapes[] = {{"Fill window", "window", 0}, {"4:3", "4:3", 4.0f / 3}, {"16:9", "16:9", 16.0f / 9}, {"21:9", "21:9", 21.0f / 9}, {"32:9", "32:9", 32.0f / 9}};
+constexpr Shape kShapes[] = {{"Fill window", "window", 0}, {"4:3", "4:3", 4.0f / 3}, {"16:9", "16:9", 16.0f / 9}, {"21:9", "21:9", 64.0f / 27}, {"32:9", "32:9", 32.0f / 9}};
+
+// The resolutions of the list, for the picture's shape. The game's picture is 640 x 448, of which the window shows 432 lines; the renderer
+// draws whole multiples of it: the smallest one with at least as many points in both directions.
+struct Size {
+    int lines, width, scale;  // lines: as in keys.ini
+};
+
+int scale_for(double w, double h) { return std::clamp(static_cast<int>(std::ceil(std::max(w / 640.0, h / 432.0) - 0.05)), 1, max_scale()); }
+
+float shown_shape() { return ps2::aspect_wanted() > 1.34f && ps2::gs::offered_backend() ? ps2::aspect_wanted() * 448.0f / 432.0f : ps2::aspect_wanted(); }
+
+std::vector<Size> sizes() {
+    std::vector<Size> list;
+    const float shape = shown_shape();
+    for (int lines : {720, 1080, 1440, 2160, 2880}) {
+        int width = static_cast<int>(static_cast<float>(lines) * shape / 2 + 0.5f) * 2;
+        if (std::fabs(shape - 2.38f) < 0.06f) width = lines == 1440 ? 3440 : lines == 720 ? 1720 : lines * 64 / 27;  // the sizes screens are sold in
+        if (std::max(width / 640.0, lines / 432.0) - 0.05 > max_scale()) break;
+        list.push_back({lines, width, scale_for(width, lines)});
+    }
+    return list;
+}
+
+int window_scale() {
+    int w = 0, h = 0;
+    window_pixels(w, h);
+    return scale_for(std::min(static_cast<double>(w), h * static_cast<double>(shown_shape())), std::min(static_cast<double>(h), w / static_cast<double>(shown_shape())));
+}
+
+// The chosen resolution to the renderer; it switches at the next picture.
+void apply_resolution() {
+    if (g_scale_locked) return;
+    int scale = g_keys.resolution == 448 ? 1 : 0;
+    for (const Size &s : sizes())
+        if (s.lines == g_keys.resolution) scale = s.scale;
+    if (!scale) scale = g_keys.resolution ? scale_for(g_keys.resolution * static_cast<double>(shown_shape()), g_keys.resolution) : window_scale();
+    if (scale == static_cast<int>(ps2::video_scale())) return;
+    g_scale_now = g_scale_next = scale;
+    ps2::set_video_scale(static_cast<std::uint32_t>(scale));
+    std::fprintf(stderr, "[video] the picture is drawn with %d x %d points\n", 640 * scale, 448 * scale);
+}
+
+int screen_rate() {
+    SDL_DisplayMode mode;
+    return g_window && SDL_GetCurrentDisplayMode(std::max(0, SDL_GetWindowDisplayIndex(g_window)), &mode) == 0 && mode.refresh_rate > 0 ? mode.refresh_rate : 60;
+}
+
+void apply_frame_rate() {
+    const ps2::gs::Backend *b = ps2::gs::g_backend.load();
+    if (!b) return;
+    b->set_vsync(g_keys.vsync);
+    b->set_rate(g_keys.frame_rate ? g_keys.frame_rate : screen_rate());
+}
+
 constexpr int kRumble[] = {0, 35, 65, 100};
 constexpr double kMouseSpeeds[] = {0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4};
 
@@ -1122,14 +1174,20 @@ std::vector<quickmenu::Tab> menu_tabs() {
 
     tabs[2].name = "Graphics";
     std::vector<Row> &graphics = tabs[2].rows;
+    const auto points = [](int across, int down) { return std::to_string(across) + " x " + std::to_string(down); };
     int w = 0, h = 0;
     window_pixels(w, h);
-    std::vector<std::string> scales{"Native"};
-    for (int i = 2; i <= max_scale(); ++i) scales.push_back(std::to_string(i) + "x");
-    const int enough = std::clamp((h + 447) / 448, 1, max_scale());
-    graphics.push_back(choice(Id::scale, "Resolution", scales, g_scale_now - 1,
-                              "How finely the picture is drawn. *Native* is the console's 640 x 448, *3x* suits a 1080p screen, *4x* 1440p and *5x* 4K. More than that smooths the edges further.",
-                              "This window is " + std::to_string(w) + " x " + std::to_string(h) + ": " + (enough == 1 ? "Native" : std::to_string(enough) + "x") + " fills it."));
+    std::vector<std::string> names{"Match the window (" + points(w, h) + ")", "Original (640 x 448)"};
+    int size = g_keys.resolution == 448 ? 1 : 0;
+    for (const Size &z : sizes()) {
+        if (z.lines == g_keys.resolution) size = static_cast<int>(names.size());
+        names.push_back(points(z.width, z.lines) + (z.lines == 2160 ? "  4K" : z.lines == 2880 ? "  5K" : ""));
+    }
+    Row resolution = choice(Id::resolution, "Resolution", names, size,
+                            "How finely the picture is drawn. *Match the window* always fits, also in fullscreen. More than your screen has smooths the edges, less is easier on the graphics chip.",
+                            g_scale_locked ? "PS2_SCALE sets it for this run." : "");
+    resolution.kind = Row::Kind::dropdown;
+    graphics.push_back(resolution);
     std::vector<std::string> shapes;
     int shape = g_aspect_fixed || ps2::g_options.widescreen_built ? -1 : g_keys.aspect < 0 && g_keys.widescreen < 0 ? 0 : -1;
     const float wanted = g_keys.aspect >= 0 ? g_keys.aspect : g_keys.widescreen == 1 ? 16.0f / 9 : 4.0f / 3;
@@ -1141,6 +1199,15 @@ std::vector<quickmenu::Tab> menu_tabs() {
                               "*Fill window* follows the window or the screen, ultrawide ones too. *4:3* is the console's.\n\nA wide picture shows more of the world to the left and right. Nothing is stretched or cut off.",
                               g_aspect_fixed ? "--aspect sets it for this run." : ""));
     graphics.push_back(choice(Id::fullscreen, "Window mode", {"Windowed", "Fullscreen"}, SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN ? 1 : 0, "Fullscreen without a border, at the screen's own resolution.", "Key: F11"));
+    if (ps2::gs::backend_on()) {
+        const int rate = screen_rate();
+        const int chosen = g_keys.frame_rate == 30 ? 0 : g_keys.frame_rate == 60 ? 1 : g_keys.frame_rate == 120 ? 2 : 3;
+        graphics.push_back(choice(Id::frame_rate, "Frame rate", {"30", "60", "120", "Screen (" + std::to_string(rate) + ")"}, chosen,
+                                  "The game makes *60* pictures a second and always runs at its own speed.\n\n*120* and *Screen* show mixtures of two pictures in between, for faster screens. *30* saves power.",
+                                  rate <= 75 ? "Your screen shows " + std::to_string(rate) + " pictures a second, so more than 60 changes nothing here." : ""));
+        graphics.push_back(choice(Id::vsync, "VSync", {"Off", "On", "Fast"}, g_keys.vsync,
+                                  "*On* waits for the screen, so no picture is torn. *Fast* does not tear either and answers sooner. *Off* answers soonest but can tear."));
+    }
     if (ps2::gs::offered_backend() && g_gpu_present)
         graphics.push_back(choice(Id::renderer, "Renderer", {"Accurate", "Simple"}, ps2::gs::backend_on() ? 0 : 1,
                                   "*Accurate* is the PCSX2 project's renderer and draws everything as it should be. *Simple* is a small one for graphics chips that cannot run it."));
@@ -1241,6 +1308,7 @@ void open_menu(const char *why) {
     g_menu.open();
     g_menu.set_tabs(menu_tabs());
     g_menu_hold.store(true, std::memory_order_release);
+    if (g_pipe) g_pipe->hold(true);
     g_menu_opened_ticks = SDL_GetTicks();
     SDL_SetRelativeMouseMode(SDL_FALSE);  // the pointer can click the entries
     SDL_ShowCursor(SDL_ENABLE);
@@ -1260,6 +1328,7 @@ void close_menu(const char *why) {
     SDL_ShowCursor(SDL_DISABLE);
     apply_mouse_mode();
     std::fprintf(stderr, "[menu] the quick menu closes (%s) after %.1f s; the game goes on\n", why, (SDL_GetTicks() - g_menu_opened_ticks) / 1000.0);
+    if (g_pipe) g_pipe->hold(false);
     g_menu_hold.store(false, std::memory_order_release);
 }
 
@@ -1380,11 +1449,25 @@ void menu_command(const quickmenu::Event &e) {
         ps2::quick_request(ps2::QuickKey::renderer);
         return;
     case Id::look: cycle_look(e.value - g_look); break;
-    case Id::scale:
-        g_scale_now = g_scale_next = std::clamp(e.value + 1, 1, max_scale());
-        ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_next));
-        keep_scale(g_scale_next);
-        if (g_scale_locked) g_menu.set_message("PS2_SCALE still sets the next start.");
+    case Id::resolution: {
+        const std::vector<Size> list = sizes();
+        g_scale_locked = false;
+        g_keys.resolution = e.value <= 0 ? 0 : e.value == 1 ? 448 : list[std::min(static_cast<std::size_t>(e.value - 2), list.size() - 1)].lines;
+        apply_resolution();
+        keep_setting("resolution", g_keys.resolution == 0 ? "window" : g_keys.resolution == 448 ? "original" : std::to_string(g_keys.resolution));
+        break;
+    }
+    case Id::frame_rate: {
+        constexpr int kRates[] = {30, 60, 120, 0};
+        g_keys.frame_rate = kRates[std::clamp(e.value, 0, 3)];
+        apply_frame_rate();
+        keep_setting("frame_rate", g_keys.frame_rate ? std::to_string(g_keys.frame_rate) : "screen");
+        break;
+    }
+    case Id::vsync:
+        g_keys.vsync = std::clamp(e.value, 0, 2);
+        apply_frame_rate();
+        keep_setting("vsync", g_keys.vsync == 0 ? "off" : g_keys.vsync == 1 ? "on" : "fast");
         break;
     case Id::sharp_2d:
         if (g_sharp_locked) {
@@ -1533,6 +1616,10 @@ bool menu_event(const SDL_Event &e) {
     switch (e.type) {
     case SDL_KEYDOWN: {
         const SDL_Scancode k = e.key.keysym.scancode;
+        if (!e.key.repeat && k == SDL_SCANCODE_ESCAPE && g_menu.back()) {  // an open list closes first
+            menu_paint();
+            return true;
+        }
         if (!e.key.repeat && is_menu_key(k)) {
             close_menu(SDL_GetScancodeName(k));
             return true;
@@ -1548,7 +1635,11 @@ bool menu_event(const SDL_Event &e) {
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE:
             if (!e.key.repeat) menu_command(g_menu.choose());
             break;
-        case SDL_SCANCODE_BACKSPACE: if (!e.key.repeat) close_menu("Backspace"); break;
+        case SDL_SCANCODE_BACKSPACE:
+            if (e.key.repeat) break;
+            if (g_menu.back()) menu_paint();
+            else close_menu("Backspace");
+            break;
         // the program's keys keep working; those that need the game running close the menu first
         case SDL_SCANCODE_F2:
             if (!e.key.repeat) cycle_look(), menu_paint();
@@ -1579,7 +1670,10 @@ bool menu_event(const SDL_Event &e) {
         case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: tabs(-1); break;
         case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: tabs(1); break;
         case SDL_CONTROLLER_BUTTON_A: menu_command(g_menu.choose()); break;  // Cross (the bottom button)
-        case SDL_CONTROLLER_BUTTON_B: close_menu("Circle"); break;           // Circle (the right one)
+        case SDL_CONTROLLER_BUTTON_B:  // Circle (the right one)
+            if (g_menu.back()) menu_paint();
+            else close_menu("Circle");
+            break;
         case SDL_CONTROLLER_BUTTON_GUIDE: close_menu("the Guide button"); break;
         case SDL_CONTROLLER_BUTTON_START: close_menu("Start"); break;
         default: break;
@@ -1615,7 +1709,8 @@ bool menu_event(const SDL_Event &e) {
             g_menu.set_tabs(menu_tabs());
             menu_command(change);
         } else if (e.button.button == SDL_BUTTON_RIGHT) {
-            close_menu("the right mouse button");
+            if (g_menu.back()) menu_paint();
+            else close_menu("the right mouse button");
         }
         return true;
     case SDL_MOUSEBUTTONUP: g_menu.release(); return true;
@@ -1738,6 +1833,11 @@ void poll() {
         if (e.type == SDL_JOYDEVICEADDED && !SDL_IsGameController(e.jdevice.which))
             std::fprintf(stderr, "[pad] %s is not used: SDL knows no button layout for it (docs/sound-pad.md: gamecontrollerdb.txt)\n",
                          or_unknown(SDL_JoystickNameForIndex(e.jdevice.which)));
+    }
+    if (g_resized && SDL_GetTicks() - g_resized > 400) {
+        g_resized = 0;
+        apply_resolution();
+        if (g_menu.is_open()) menu_paint();
     }
     window_stage("reading the controllers");
     const auto after_events = ps2::hitch::on() ? ps2::hitch::Clock::now() : ps2::hitch::Clock::time_point{};
@@ -1916,8 +2016,8 @@ void show_speed() {
     const bool other = ps2::gs::backend_on();
     if (cur_scale != g_scale_now) {
         g_scale_now = g_scale_next = cur_scale;
-        if (other == g_other_renderer) keep_scale(cur_scale);  // else the painter cut it to its 4x for this run, or the other one has its own back
     }
+    if (other != g_other_renderer) g_resized = SDL_GetTicks() | 1, apply_frame_rate();  // the two reach different resolutions
     g_other_renderer = other;
     if (!start) {
         start = now;
@@ -2278,17 +2378,9 @@ bool open_window(bool fullscreen) {
     g_aspect_fixed = ps2::g_options.aspect_given;
     apply_aspect();
     fullscreen = fullscreen || g_keys.fullscreen == 1;
-    // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
+    // The resolution: PS2_SCALE when it is set, else keys.ini (apply_resolution, once there is a window). It is read
     // when the graphics start (run_window, after this), so setting it here is in time.
     g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
-    if (SDL_DisplayMode screen; !g_scale_locked && g_keys.scale < 1 && SDL_GetDesktopDisplayMode(0, &screen) == 0) {
-        g_keys.scale = std::clamp((screen.h + 447) / 448, 1, 5);  // the first start: enough to fill the screen
-        ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
-        std::fprintf(stderr, "[video] resolution %dx for a screen of %d x %d\n", g_keys.scale, screen.w, screen.h);
-    } else if (!g_scale_locked && g_keys.scale >= 1) {
-        ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
-        std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
-    }
     // Who draws, the same way: PS2_GS when it is set, else the 'renderer' line of keys.ini, else the painter.
     g_renderer_locked = !ps2::os::env("PS2_GS").empty();
     if (!g_renderer_locked && (g_keys.renderer == 1 || (g_keys.renderer < 0 && ps2::gs::offered_backend()))) {
@@ -2326,6 +2418,11 @@ bool open_window(bool fullscreen) {
     if (!g_window) {
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return false;
+    }
+    apply_aspect();  // again, now that the window has a size
+    if (!g_scale_locked) {
+        apply_resolution();
+        ps2::os::set_env("PS2_SCALE", std::to_string(g_scale_now));  // where the graphics start reads it
     }
     if (!hidden) {
         SDL_ShowWindow(g_window);
@@ -2513,6 +2610,7 @@ int run_window(const std::function<int()> &emulate) {
         refresh_title();
     }
     if (!g_gpu_present && !create_renderer()) return 1;
+    apply_frame_rate();
     const bool threads = !std::getenv("PS2_ONE_THREAD") && !std::getenv("PS2_TIME") && ps2::g_options.frames_dir.empty();
     if (!threads) {
         ps2::g_options.on_vblank = on_vblank;
@@ -2579,9 +2677,13 @@ int run_window(const std::function<int()> &emulate) {
         }
         window_stage("drawing the pictures of the emulation (render_pending)");
         if (!waits().on) {
-            if (ps2::render_pending(g_gpu_present, g_gpu_present ? none : copy, show_speed, 8.0) == ps2::Rendered::idle) {
+            const bool idle_now = ps2::render_pending(g_gpu_present, g_gpu_present ? none : copy, show_speed, g_keys.frame_rate == 60 ? 8.0 : 1.5) == ps2::Rendered::idle;
+            const ps2::gs::Backend *b = ps2::gs::backend_on() && g_gpu_present ? ps2::gs::g_backend.load() : nullptr;
+            const double next = b ? b->between() : 1000.0;  // a picture between two of the game's
+            if (idle_now) {
                 window_stage("waiting for the emulation to post work (wait_render_work)");
-                ps2::wait_render_work(4);
+                if (next >= 1.0) ps2::wait_render_work(std::min(4, static_cast<int>(next)));
+                else std::this_thread::yield();
             }
             continue;
         }

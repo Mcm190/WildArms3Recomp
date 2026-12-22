@@ -14,3 +14,5 @@ Changes made for Wild Arms 3 are the later commits to this folder.
   key layouts, the camera on the mouse and the right stick, controller buttons that can be changed, volume, rumble strength, picture shape.
 - `host/fonts/` (Inter, cut down to Latin letters, and PromptFont; both SIL OFL 1.1), `host/fonts.cpp`, `host/stb_truetype.h` (public domain).
 - `runtime/src/gs/pcsx2/wire.cpp`: the 8 black lines at the top and the bottom of the game's picture are cut off in the window.
+- `engine/host/stretch.*`: the sound can be held while the options are open (`SoundPipe::hold`), so it does not run dry when they close.
+- Options for resolution (real sizes, `resolution` in keys.ini instead of `scale`), VSync and frame rate. `gs/pcsx2/panel.cpp` lays the picture before the shown one over it for the pictures between two of the game's; `GSRenderer.cpp` tells where the picture is in the window and can leave a present out.

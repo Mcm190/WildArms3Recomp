@@ -14,7 +14,7 @@ namespace quickmenu {
 enum class Id {
     none, close, quit,
     resume, save, load, report,
-    scale, aspect, fullscreen, renderer, look, sharp_2d, overscan,
+    resolution, vsync, frame_rate, aspect, fullscreen, renderer, look, sharp_2d, overscan,
     volume, mute,
     scheme, mouse_camera, mouse_speed, mouse_invert, stick_camera, rumble, defaults,
     binding,        // a line of the table of buttons
@@ -27,12 +27,12 @@ struct Chip {
 };
 
 struct Row {
-    enum class Kind { heading, button, choice, slider, binding } kind = Kind::button;
+    enum class Kind { heading, button, choice, dropdown, slider, binding } kind = Kind::button;
     Id id = Id::none;
     std::string label;
     std::string text, note;            // the right side while the row is highlighted; *stars* make bold, a new line stays one
     std::string badge;                 // a small word next to the label
-    std::vector<std::string> options;  // choice: the words
+    std::vector<std::string> options;  // choice and dropdown: the words
     int chosen = 0;                    // choice: which one (-1 none); slider: 0 to steps
     int steps = 10;
     std::string value;                 // slider: the number in words
@@ -81,6 +81,7 @@ public:
     bool capturing() const { return capturing_; }
     bool capturing_pad() const { return capturing_ && pad_column_; }
     void stop_capture() { capturing_ = false; }
+    bool back();              // Esc, Circle: closes an open list; false when there is none
 
     bool hover(int x, int y);               // window pixels; true when something looks different now
     Event click(int x, int y);
@@ -94,7 +95,7 @@ public:
 
 private:
     struct Hit {
-        enum class What { tab, quit, close, row, option, slider, key, pad } what;
+        enum class What { tab, quit, close, row, option, slider, key, pad, box, item } what;
         int index, option;
         float x, y, w, h;
     };
@@ -114,6 +115,8 @@ private:
     int selected_ = 0;   // -1: the header (Quit Game, the cross)
     int header_ = 0;     // 0 Quit Game, 1 the cross
     int drag_row_ = 0;
+    bool list_open_ = false;  // a dropdown's list, over the rows
+    int list_at_ = 0;
     float scroll_ = 0, body_height_ = 480;
 };
 

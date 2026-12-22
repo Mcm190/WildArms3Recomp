@@ -328,6 +328,21 @@ void SoundPipe::render(std::int16_t *out, std::size_t frames, double now, void (
             fade_in_ = true;
         }
     }
+    if (held_.load(std::memory_order_relaxed)) {
+        std::memset(out, 0, frames * 4);
+        if (last_live_)
+            for (std::size_t i = 0; i < std::min(frames, kFade); ++i)
+                for (int ch = 0; ch < 2; ++ch) out[i * 2 + ch] = static_cast<std::int16_t>(std::lrintf(static_cast<float>(last_[ch]) * (1.0f - (static_cast<float>(i) + 1.0f) / kFade)));
+        last_live_ = prev_complete_ = false;
+        fade_in_ = playing_;
+        last_render_ = now;
+        if (overlay) overlay(out, frames);
+        if (playing_) heard_tap.add(out, frames);
+        position_.store(stretcher_.position(), std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats_.last = now;
+        return;
+    }
     const double waiting_ms = stretcher_.waiting() / (kRate / 1000.0);
     const double dt = last_render_ >= 0.0 ? std::max(0.0, now - last_render_) : 0.0;
     last_render_ = now;
