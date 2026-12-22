@@ -12,5 +12,5 @@ Changes made for Wild Arms 3 are the later commits to this folder.
 - `pcsx2-gs/pcsx2/GS/GSState.cpp`, `KeepShape`: 2D art keeps its shape in a wide picture.
 - `host/quickmenu.*`, `host/window.cpp`, `host/keymap.*`: the PC options are new (tabs, pointer, sliders, a table of buttons), with ready-made
   key layouts, the camera on the mouse and the right stick, controller buttons that can be changed, volume, rumble strength, picture shape.
-- `host/fonts/` (Inter, cut down to Latin letters, and PromptFont; both SIL OFL 1.1), `host/fonts.cpp`, `third_party/stb/stb_truetype.h`.
+- `host/fonts/` (Inter, cut down to Latin letters, and PromptFont; both SIL OFL 1.1), `host/fonts.cpp`, `host/stb_truetype.h` (public domain).
 - `runtime/src/gs/pcsx2/wire.cpp`: the 8 black lines at the top and the bottom of the game's picture are cut off in the window.
