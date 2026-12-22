@@ -1,0 +1,1 @@
+# Extra entry points for the translator: a hex address in the executable, or <base>_<overlay>:<hex offset>, one per line.
