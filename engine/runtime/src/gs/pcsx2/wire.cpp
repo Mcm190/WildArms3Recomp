@@ -586,6 +586,7 @@ std::uint32_t set_scale(std::uint32_t scale)
 void set_aspect(float aspect)
 {
 	EmuConfig.CurrentCustomAspectRatio = aspect; // the one the present reads
+	GSState::s_shape_2d = (4.0f / 3.0f) / aspect;
 }
 
 // Reading a small copy of the shown picture waits for all the chip was given before it.

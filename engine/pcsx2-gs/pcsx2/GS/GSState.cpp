@@ -5841,6 +5841,49 @@ __inline bool GSState::CheckOverlapVerts(u32 n)
 	return false;
 }
 
+float GSState::s_shape_2d = 1.0f;
+
+template <u32 prim>
+__forceinline void GSState::KeepShape(u32 head, u32 tail, u32 xy_tail)
+{
+	// Wide pictures (Wild Arms 3): the game draws 640 pixels across that the window stretches. The 3D camera makes up for it itself; the 2D
+	// art is made narrower here. Drawing context 0 has it, told apart from the few things of the 3D world by the depth.
+	GSVertexBuff& vtx = *m_vertex;
+	GSVertex* last = &vtx.buff[tail - 1];
+	const s32 offset = static_cast<s32>(m_context->XYOFFSET.OFX), middle = 320 * 16, right = 640 * 16;
+	const auto place = [&](GSVertex* v, u32 n, s32 x) {
+		v->XYZ.X = static_cast<u16>(x + offset);
+		vtx.xy[(xy_tail - n) & 3] = GSVector4i(v->m[1]).xxxx().u16to32().sub32(m_xyof);
+	};
+	const auto narrow = [](s32 x, s32 around) { return around + static_cast<s32>(std::lround((x - around) * s_shape_2d)); };
+	const u32 z = last->XYZ.Z;
+	const bool overlay = (z >= 0xFFFF00 && z <= 0xFFFFFF) || z == 0xFFFF8; // (0xFFFF8: the strips of an area's name)
+	if constexpr (prim == GS_SPRITE)
+	{
+		if (tail - head < 2)
+			return;
+		GSVertex* first = &vtx.buff[tail - 2];
+		const s32 a = static_cast<s32>(first->XYZ.X) - offset, b = static_cast<s32>(last->XYZ.X) - offset;
+		if (std::min(a, b) <= 0 && std::max(a, b) >= right)
+			return; // the whole width: a fade, a background
+		const s32 edge = std::abs(b - a) > 64 * 16 ? 4 * 16 : 0; // (a large one may stick out by some pixels: the company's logo)
+		if (std::max(a, b) <= edge || std::min(a, b) >= right - edge)
+			return; // parked beside the picture: it must not come into view
+		const bool in_world = !overlay || z == 0xFFFFB6 || z == 0xFFFFC1; // dust, and the balloons over heads: they stay where they are
+		const s32 around = in_world ? (a + b) / 2 : middle;
+		place(first, 2, narrow(a, around));
+		place(last, 1, narrow(b, around));
+	}
+	else if constexpr (prim != GS_POINTLIST && prim != GS_INVALID)
+	{
+		if ((prim == GS_LINELIST || prim == GS_LINESTRIP) && z == 0xFFFFC1)
+			return; // speed lines over the whole picture
+		const s32 x = static_cast<s32>(last->XYZ.X) - offset;
+		if (overlay && x > 0 && x < right) // (beside the picture: as above)
+			place(last, 1, narrow(x, middle));
+	}
+}
+
 template <u32 prim, bool auto_flush>
 __forceinline void GSState::VertexKick(u32 skip)
 {
@@ -5900,6 +5943,9 @@ __forceinline void GSState::VertexKick(u32 skip)
 
 	vtx_buff.tail = ++tail;
 	vtx_buff.xy_tail = ++xy_tail;
+
+	if (s_shape_2d != 1.0f && !PRIM->CTXT && m_context->FRAME.FBW == 10) [[unlikely]]
+		KeepShape<prim>(head, tail, xy_tail);
 
 	const u32 m = tail - head;
 

@@ -194,6 +194,7 @@ protected:
 	bool CheckOverlapVerts(u32 n);
 
 	template <u32 prim, bool auto_flush> void VertexKick(u32 skip);
+	template <u32 prim> void KeepShape(u32 head, u32 tail, u32 xy_tail);
 
 	// following functions need m_vt to be initialized
 
@@ -317,6 +318,7 @@ public:
 	GSVector4i m_r_no_scissor = {};
 
 	static u64 s_n;
+	static float s_shape_2d; // how much narrower 2D art is drawn, 1: as the game says (KeepShape)
 	static u64 s_last_transfer_draw_n;
 	static u64 s_transfer_n;
 

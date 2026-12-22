@@ -7,3 +7,6 @@ Changes made for Wild Arms 3 are the later commits to this folder.
 - `pcsx2-gs/pcsx2/GS/GSState.cpp`, `Transfer`: a packed tag whose last loop ends with a piece of the packet no longer runs on past it (crash).
 - `pcsx2-gs/pcsx2/GS/GS.cpp`: the shared memory name holds the process id, so two games can start at the same time.
 - `runtime/src/system.cpp`: `PS2_POKE`, writes to the game's memory at a frame, for tests.
+- `runtime/`, `host/main.cpp` (`--aspect`), `runtime/src/gs/pcsx2/wire.cpp`: the picture can have any shape from 4:3 to 4:1, not only 16:9.
+- `runtime/src/dispatch.cpp`, `probe`: the game's camera widens with the picture (`config/probes.txt`).
+- `pcsx2-gs/pcsx2/GS/GSState.cpp`, `KeepShape`: 2D art keeps its shape in a wide picture.

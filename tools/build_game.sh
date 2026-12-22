@@ -38,6 +38,7 @@ echo "== compile"
 . "$ROOT/scripts/configure.sh"; . "$ROOT/scripts/runtime.sh"; . "$ROOT/scripts/build_units.sh"; . "$ROOT/scripts/cxx.sh"
 shared_runtime
 shared_renderer
+[ -n "$renderer_lib" ] || { echo "the PCSX2 renderer did not build" >&2; exit 1; }
 renderer_arguments
 check_configuration "$native" PS2_GENERATED
 configure_folder "$native" PS2_GENERATED -DCMAKE_BUILD_TYPE=Release "${cxx_flags[@]}" -DPS2_GENERATED="$generated" \
