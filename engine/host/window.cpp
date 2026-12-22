@@ -1974,6 +1974,7 @@ bool open_window(bool fullscreen) {
         std::fprintf(stderr, "[video] widescreen = %s in %s is ignored: this game's 16:9 patch is built in\n", g_keys.widescreen ? "on" : "off", g_keys_path.c_str());
     } else if (g_keys.widescreen >= 0) {
         ps2::g_options.widescreen = g_keys.widescreen != 0;
+        ps2::g_options.aspect = g_keys.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
         std::fprintf(stderr, "[video] widescreen %s from %s\n", g_keys.widescreen ? "on" : "off", g_keys_path.c_str());
     }
     // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read

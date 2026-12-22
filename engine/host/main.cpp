@@ -122,7 +122,7 @@ int usage() {
                  "              [--disc image.iso] [--memcard card.ps2] [--pal | --ntsc] [--trace-syscalls] [--trace-io] [--trace-threads]\n"
                  "              [--trace-iop] [--trace-iop-hle] [--frames-dir dir] [--frame-every n] [--frame-at n]...\n"
                  "              [--press frame:button[+button][:frames]]... [--window] [--fullscreen]\n"
-                 "              [--save-state frame:file] [--load-state file|newest] [--quick-dir dir] [--widescreen] [--widescreen-patches file] [--patches file]\n"
+                 "              [--save-state frame:file] [--load-state file|newest] [--quick-dir dir] [--widescreen] [--aspect 21:9] [--widescreen-patches file] [--patches file]\n"
                  "              [--record file] [--no-record] [--replay file [--replay-continue]] [--rtc seconds] [--game-dir dir]\n");
     return 2;
 }
@@ -888,7 +888,15 @@ int main(int argc, char **argv) {
         }
         else if (a == "--misses" && i + 1 < argc) ps2::g_options.misses_path = argv[++i];
         else if (a == "--trace-syscalls") ps2::g_options.trace_syscalls = true;
-        else if (a == "--widescreen") ps2::g_options.widescreen = true;
+        else if (a == "--widescreen") ps2::g_options.widescreen = true, ps2::g_options.aspect = 16.0f / 9.0f;
+        else if (a == "--aspect" && i + 1 < argc) {  // 21:9, 2.37
+            const std::string shape = argv[++i];
+            const std::size_t colon = shape.find(':');
+            const double width = std::atof(shape.c_str()), height = colon == std::string::npos ? 1.0 : std::atof(shape.c_str() + colon + 1);
+            if (!(width > 0.0 && height > 0.0)) return usage();
+            ps2::g_options.aspect = std::clamp(static_cast<float>(width / height), 4.0f / 3.0f, 4.0f);
+            ps2::g_options.widescreen = ps2::g_options.aspect > 1.34f;
+        }
         else if (a == "--language" && i + 1 < argc) {
             // the language the console is set to, which multi-language discs (Urban Reign PAL: en fr de es it) show their text in
             ps2::g_options.language = language_number(argv[++i]);

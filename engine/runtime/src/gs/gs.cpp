@@ -662,7 +662,7 @@ static bool open_offered(std::uint32_t scale) {
     }
     g_backend_scale = std::clamp<std::uint32_t>(scale, 1u, b->max_scale);
     options.scale = static_cast<float>(g_backend_scale);
-    options.widescreen = g_options.widescreen;
+    options.aspect = g_options.aspect;
     if (const std::string blend = os::env("PS2_GS_BLEND"); !blend.empty()) options.blending = std::clamp(std::atoi(blend.c_str()), 0, 5);
     options.fixes = os::env("PS2_GS_FIXES");
     options.stats = backend_stats();
@@ -748,7 +748,7 @@ static void backend_vsync(const Backend &b, const PrivRegs &r) {
                          static_cast<unsigned long long>(r.bgcolor));
         shown = now;
     }
-    b.set_widescreen(g_options.widescreen);
+    b.set_aspect(g_options.aspect);
     b.vsync(r);
     frame_stats(&b);
     // the resolution the quick menu asks for: from the next picture on

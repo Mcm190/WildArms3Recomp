@@ -428,7 +428,8 @@ void set_fixes(Pcsx2Config::GSOptions& gs)
 bool open(const BackendOptions& options)
 {
 	EmuConfig.GS.UpscaleMultiplier = options.scale;
-	EmuConfig.GS.AspectRatio = options.widescreen ? AspectRatioType::R16_9 : AspectRatioType::R4_3;
+	EmuConfig.GS.AspectRatio = AspectRatioType::RAuto4_3_3_2; // with a custom ratio: any shape
+	EmuConfig.CurrentCustomAspectRatio = options.aspect;
 	EmuConfig.CurrentAspectRatio = EmuConfig.GS.AspectRatio; // the one the present reads
 	EmuConfig.GS.FXAA = false;
 	// the fixes for this game: PCSX2's list (PS2_GS_LIST=0 leaves it out), then what the player sets
@@ -582,13 +583,9 @@ std::uint32_t set_scale(std::uint32_t scale)
 	return static_cast<std::uint32_t>(GSConfig.UpscaleMultiplier);
 }
 
-void set_widescreen(bool wide)
+void set_aspect(float aspect)
 {
-	const AspectRatioType now = wide ? AspectRatioType::R16_9 : AspectRatioType::R4_3;
-	if (EmuConfig.CurrentAspectRatio == now)
-		return;
-	g_plain.AspectRatio = EmuConfig.GS.AspectRatio = GSConfig.AspectRatio = now;
-	EmuConfig.CurrentAspectRatio = now; // the one the present reads
+	EmuConfig.CurrentCustomAspectRatio = aspect; // the one the present reads
 }
 
 // Reading a small copy of the shown picture waits for all the chip was given before it.
@@ -801,7 +798,7 @@ void close()
 const Backend& backend()
 {
 	static const Backend b = {"pcsx2", open, transfer, end_packet, gif_reset, reset, vsync, read_image, trip_save, trip_restore, trip_read, transfer_registers, picture, attach, resize_window,
-		present_again, set_panel, kMaxScale, set_scale, set_widescreen, wait_idle, load, save, load_paths, stats, busy_ms, close};
+		present_again, set_panel, kMaxScale, set_scale, set_aspect, wait_idle, load, save, load_paths, stats, busy_ms, close};
 	return b;
 }
 

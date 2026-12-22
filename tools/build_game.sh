@@ -30,7 +30,7 @@ touch "$game/entries_found.txt"
 cat "$game/overlay_entries.txt" "$top/config/entries.txt" "$game/entries_found.txt" | grep -v '^#' | sort -u > "$game/entries.txt"
 # Into a fresh folder, then only changed files are copied, so an unchanged unit is not compiled again.
 fresh="$generated.new"; rm -rf "$fresh"; mkdir -p "$fresh" "$generated"
-"$tools/eerecomp" "$elf" --entries "$game/entries.txt" --overlays "$game/overlays" --out "$fresh" | tail -4
+"$tools/eerecomp" "$elf" --entries "$game/entries.txt" --overlays "$game/overlays" --probes "$top/config/probes.txt" --out "$fresh" | tail -4
 "$tools/vurecomp" "$game/vu1_disc" "$fresh" --vu0-dir "$game/vu0" --elf "$elf" | tail -1
 rsync -rc --delete "$fresh/" "$generated/"; rm -rf "$fresh"
 

@@ -43,7 +43,8 @@ struct Options {
     bool trace_io = false;
     bool trace_threads = false;
     bool pal = true;
-    bool widescreen = false;
+    bool widescreen = false;            // the picture is wider than 4:3 (follows `aspect`)
+    float aspect = 4.0f / 3.0f;         // width to height of the picture in the window: 4:3, 16:9, 21:9, ... The game's camera widens with it (game_hooks.cpp)
     // True when the 16:9 picture is part of the build and cannot be switched back to 4:3: --widescreen together with --patches and no
     // --widescreen-patches (what port.sh and the app pass for a game built with a 16:9 patch section: its code is compiled into the
     // game and its data words are in the patches file, so the runner has no 4:3 values for them and a 4:3 stretch would squeeze the
@@ -191,7 +192,10 @@ bool load_patches(const std::string &path);
 bool load_widescreen_patches(const std::string &path);
 // Widescreen on or off, from any thread: the emulation thread makes the switch at its next frame boundary (Options::wide_patches).
 // widescreen_wanted() is the latest choice, which may not have reached the picture yet.
-void set_widescreen(bool on);
+void set_widescreen(bool on);  // 16:9 or 4:3
+// Any shape from 4:3 to 4 times as wide as high, the same way. aspect_wanted() is the latest choice.
+void set_aspect(float aspect);
+float aspect_wanted();
 bool widescreen_wanted();
 double gpu_busy_ms();
 void browser_yield();

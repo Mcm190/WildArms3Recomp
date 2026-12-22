@@ -303,14 +303,14 @@ std::uint64_t read_patch_word(std::uint32_t address, std::uint8_t bytes) {
 
 // The widescreen switch (Options::wide_patches). The window thread only sets the request; the emulation thread takes it in
 // apply_patches, so the picture's stretch and the game's words change between the same two frames.
-std::atomic<int> g_wide_request{-1};             // -1 nothing asked, 0 off, 1 on
+std::atomic<float> g_aspect_request{0.0f};       // 0 nothing asked, else width to height
 std::vector<std::uint64_t> g_wide_original;      // per line of wide_patches: the word at boot, before any patch
 
 void apply_patches(bool boot) {
-    const int wide = g_wide_request.exchange(-1);
-    if (wide >= 0 && (wide != 0) != g_options.widescreen) {
-        g_options.widescreen = wide != 0;
-        std::fprintf(stderr, "[wide] frame %llu: widescreen %s\n", static_cast<unsigned long long>(g_frames), wide ? "on" : "off");
+    if (const float asked = g_aspect_request.exchange(0.0f); asked > 0.0f && asked != g_options.aspect) {
+        g_options.aspect = asked;
+        g_options.widescreen = asked > 1.34f;
+        std::fprintf(stderr, "[wide] frame %llu: aspect %.4f, widescreen %s\n", static_cast<unsigned long long>(g_frames), asked, g_options.widescreen ? "on" : "off");
     }
     if (g_other_program) return;   // the patches are for the boot program's memory
     if (boot && g_wide_original.size() != g_options.wide_patches.size()) {
@@ -1558,12 +1558,21 @@ bool load_widescreen_patches(const std::string &path) {
 
 void set_widescreen(bool on) {
     if (g_options.widescreen_built) return;   // the 16:9 patch is part of the game: only the picture would change
-    g_wide_request.store(on ? 1 : 0);
+    set_aspect(on ? 16.0f / 9.0f : 4.0f / 3.0f);
+}
+
+void set_aspect(float aspect) {
+    if (g_options.widescreen_built) return;
+    g_aspect_request.store(std::clamp(aspect, 4.0f / 3.0f, 4.0f));
+}
+
+float aspect_wanted() {
+    const float asked = g_aspect_request.load();
+    return asked > 0.0f ? asked : g_options.aspect;
 }
 
 bool widescreen_wanted() {
-    const int asked = g_wide_request.load();
-    return asked >= 0 ? asked != 0 : g_options.widescreen;
+    return aspect_wanted() > 1.34f;
 }
 
 bool parse_axis(const std::string &spec, AxisPress &press) {

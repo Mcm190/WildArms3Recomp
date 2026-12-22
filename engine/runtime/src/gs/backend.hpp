@@ -43,7 +43,7 @@ struct BackendOptions {
     std::string api;           // PS2_GS_API: auto, d3d11, d3d12, vulkan
     std::string cache_folder;  // compiled shaders, kept between runs
     float scale = 1.0f;        // internal resolution
-    bool widescreen = false;
+    float aspect = 4.0f / 3.0f;  // the picture's width to height in the window
     int blending = -1;         // PS2_GS_BLEND: how exact blending is, 0 (fast) to 5 (all in the shader); -1: the renderer's default
     std::string fixes;         // PS2_GS_FIXES: "autoFlush=1,halfPixelOffset=5", names and values as in PCSX2's game list, to try them
     bool stats = false;        // measure the graphics chip's time
@@ -81,7 +81,7 @@ struct Backend {
     void (*overlay)(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height, std::uint32_t x, std::uint32_t y);
     std::uint32_t max_scale;
     std::uint32_t (*set_scale)(std::uint32_t scale);  // the internal resolution, right after a vsync; returns the one it has now
-    void (*set_widescreen)(bool wide);  // 16:9 or 4:3 in the window, before a vsync: the quick menu switches it while the game runs
+    void (*set_aspect)(float aspect);  // the picture's width to height in the window, before a vsync: the quick menu switches it while the game runs
     void (*wait_idle)();
     // A state (gs.cpp, render_state, use_backend): registers, the vertices of a shape that is not complete, the 4 MB of local memory.
     void (*load)(const State &state, const std::uint8_t *memory, const Extras &extras);

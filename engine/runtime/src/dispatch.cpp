@@ -663,7 +663,22 @@ void stop(Cpu &c, std::uint32_t pc, const char *what) {
     c.pc = pc | kUnwind;
 }
 
+// Called before the instructions listed in config/probes.txt. The camera of Wild Arms 3 (docs/GAME-INTERNALS.md): the picture is always 640
+// wide for the game and stretched to the window's shape, so a wider picture needs a horizontal scale that is smaller by as much.
 void probe(Cpu &c, std::uint32_t pc) {
+    const auto times = [](std::uint32_t bits, float by) { return std::bit_cast<std::uint32_t>(std::bit_cast<float>(bits) * by); };
+    const float wider = g_options.aspect / (4.0f / 3.0f);
+    switch (pc) {
+    case 0x001033E0u:  // view to screen: f13 is the horizontal scale
+        c.f[13] = times(c.f[13], 1.0f / wider);
+        return;
+    case 0x00114760u: {  // clipping: the width is on the stack
+        const std::uint32_t at = c.r[29].w[0] + 8u;
+        st32(at, times(ld32(at), wider));
+        return;
+    }
+    default: break;
+    }
     std::fprintf(stderr, "[probe] 0x%08X a0 %08X a1 %08X a2 %08X a3 %08X ra %08X v0 %08X\n", pc, c.r[4].w[0], c.r[5].w[0], c.r[6].w[0],
                  c.r[7].w[0], c.r[31].w[0], c.r[2].w[0]);
 }

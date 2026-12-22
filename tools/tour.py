@@ -50,12 +50,14 @@ def visit(job):
     if args.jump: poke += [(HOW, 2, 0x46 | (0x20 if area == 0 or args.world else 0)), (CHANGE, 2, 0xFFFF)]
     poke += [(PLACE + 4 * i, 4, word(v)) for i, v in enumerate((*place[:3], place[3] * 3.14159265 / 2048))]
     env = dict(os.environ, OUT=str(out), PS2_POKE=",".join(f"{args.start + (2 if args.jump else 1)}:{a:x}:{n}:{v:x}" for a, n, v in poke), PS2_SCALE=str(args.scale))
+    if args.aspect: command_extra = ["--aspect", args.aspect]
+    else: command_extra = []
     presses = [x for f in range(args.start + 200, args.start + args.frames, 60) for x in ("--press", f"{f}:cross")] if args.cross else []
     began = time.time()
     command = [str(TOP / "tools/run_headless.sh"), str(args.start + args.frames), "--load-state", args.state, "--frame-every", "0"]
     for f in range(args.every, args.frames + 1, args.every): command += ["--frame-at", str(args.start + f)]
     try:
-        run = subprocess.run(command + presses, env=env, capture_output=True, text=True, timeout=args.timeout)
+        run = subprocess.run(command + command_extra + presses, env=env, capture_output=True, text=True, timeout=args.timeout)
         code = run.returncode
     except subprocess.TimeoutExpired:
         code = "slow"
@@ -97,6 +99,7 @@ def main():
     p.add_argument("--jobs", type=int, default=8); p.add_argument("--scale", type=int, default=1); p.add_argument("--timeout", type=int, default=60)
     p.add_argument("--out", default=str(TOP / "captures/tour")); p.add_argument("--cross", action="store_true", help="press Cross every second")
     p.add_argument("--jump", action="store_true", help="the state is in the field, not at the start of a new game")
+    p.add_argument("--aspect", default="", help="shape of the picture, e.g. 21:9 (the pictures saved are the game's 640 x 448, not stretched)")
     p.add_argument("--world", action="store_true", help="the state is on the world map")
     args = p.parse_args(); args.state = str(pathlib.Path(args.state).resolve()); args.out = str(pathlib.Path(args.out).resolve())
     title, every = names(), doors()
