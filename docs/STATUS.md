@@ -8,9 +8,11 @@
 - [x] PC options on Escape, F1, L3 + R3 or the Guide button; keyboard, mouse and controller layouts
 - [x] Windows `.exe`, cross-compiled; runs under Proton
 - [ ] Tried on a Windows PC
-- [ ] First-run setup (ISO and output folder), AppImage, release packages
-- [ ] RecompLauncher manifest
-- [ ] Achievements: [the list](ACHIEVEMENTS.md) is written, the rules that unlock them are not
+- [x] First-run setup: disc image and folder, then the game is built on the player's PC, on Linux and under Proton
+- [x] AppImage and Windows zip, made without any game data, also by GitHub
+- [x] RecompLauncher manifest (checked against its rules, not yet tried in RecompLauncher itself)
+- [x] 27 achievements with rules, each seen to unlock ([how](ACHIEVEMENTS.md))
+- [ ] Achievement list sent to RecompLauncher, whose team has to accept it
 - [ ] Played through from start to end
 
 ## Known problems

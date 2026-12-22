@@ -6,7 +6,20 @@ A static recompilation of **Wild Arms 3** (PlayStation 2, USA, SCUS-97203) for L
 
 **No game code or data is in this repository**, and none will be in any release. You need your own copy of the game.
 
-> In development. The game boots and plays, but there is no download yet and it has not been played through. See [docs/STATUS.md](docs/STATUS.md).
+> In development. The game boots and plays, but it has not been played through and there is no public release yet. See [docs/STATUS.md](docs/STATUS.md).
+
+## Playing
+
+You need an **.iso of your own Wild Arms 3 disc: the USA release, SCUS-97203** (2.68 GB). Other releases are not supported.
+
+1. Start the program: the `.AppImage` on Linux and Steam Deck, `WildArms3Recomp.exe` from the unpacked `.zip` on Windows.
+2. Choose your disc image, and the folder for the built game and your saves.
+3. Press **Build the Game**. It happens once and takes a few minutes; everything it needs is in the download.
+4. Play. From then on the program goes to a screen with Play already chosen.
+
+![The first screen](docs/images/launcher.jpg)
+
+[RecompLauncher](https://recomplauncher.com) can set it up from the same downloads, with the common settings on its own page.
 
 ## Screenshots
 
@@ -38,7 +51,7 @@ Escape, F1 or both stick buttons (L3 + R3) open the PC options at any time:
 - Keyboard and mouse, keyboard only, or controller. Every key and button can be changed, and the mouse and the right stick can turn the camera.
 - Rumble, volume, quick saves next to the game's own memory card saves.
 
-Planned: an AppImage and a Windows `.exe` that ask for your ISO and an output folder and build the game, and RecompLauncher support with [achievements](docs/ACHIEVEMENTS.md) (listed, not working yet).
+- 27 [achievements](docs/ACHIEVEMENTS.md) for RecompLauncher, after the PS4 trophies. They appear once RecompLauncher has accepted the list, which has not been sent in yet.
 
 ## Building from source
 
@@ -55,13 +68,21 @@ engine/scripts/fetch_win_cross.sh
 tools/build_windows.sh
 ```
 
-The `.exe` needs no DLLs beside it. It is tested under Proton (GE-Proton and Proton Experimental), not yet on a Windows PC.
+That is the build for working on the project, with the game code inside. The downloads hold no game code and are made without a disc:
+
+```sh
+tools/build_release.sh --container linux 0.1.0 dist   # the AppImage, in an Ubuntu 24.04 container (podman)
+tools/build_release.sh windows 0.1.0 dist             # the Windows zip
+```
+
+The `.exe` needs no DLLs beside it. It is tested under Proton, not yet on a Windows PC.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `engine/` | [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) with [our changes](engine/UPSTREAM.md) |
+| `launcher/` | the first screen, the disc check, and what builds the game on the player's PC |
 | `config/` | entry points and probes for this game: addresses only |
 | `tools/` | disc reader, build scripts, area tour |
 | `tests/` | tests that need no game data: `python3 tests/test_wa3disc.py` |

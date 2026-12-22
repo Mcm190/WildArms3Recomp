@@ -18,3 +18,6 @@ Changes made for Wild Arms 3 are the later commits to this folder.
 - Options for resolution (real sizes, `resolution` in keys.ini instead of `scale`), VSync and frame rate. `gs/pcsx2/panel.cpp` lays the picture before the shown one over it for the pictures between two of the game's; `GSRenderer.cpp` tells where the picture is in the window and can leave a present out.
 - `cmake/pcsx2-gs.cmake`: PCSX2's renderer also builds for Windows on Linux (header names in lower case).
 - `pcsx2-gs/.../DX11/D3D.cpp` and `shaders/dx11/tfx.fx`: two things the shader compiler of Wine and Proton does not know are said another way, so Direct3D draws there too.
+- `PS2_GAME_LIBRARY` (CMake) and `host/game_library.*`: the translated game can be a .so or .dll loaded at the start instead of a part of the program. `host/main.cpp`'s `main` is `ps2_host_main` there, called by `launcher/`.
+- `runtime/src/system.*`: `on_frame` and `on_state_loaded`, called after a frame and after a quick load; the achievements use them.
+- `host/canvas.hpp`: the text and shape drawing of the PC options, shared with the launcher's screens.
