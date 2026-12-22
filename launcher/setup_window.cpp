@@ -22,6 +22,7 @@ namespace {
 
 using namespace wa3;
 
+constexpr const char *kDiscNeeded = "Wild Arms 3 for PlayStation 2, USA release, SCUS-97203, as an .iso (2.68 GB)";
 constexpr Color kNight{7, 14, 27}, kDeep{4, 7, 14}, kSoftText{190, 200, 218}, kHint{128, 141, 166}, kDust{84, 55, 50}, kError{255, 150, 128}, kGood{143, 220, 170};
 constexpr const char *kButtonA = "\xE2\x86\xA7", *kButtonB = "\xE2\x86\xA6", *kCross = "\xE2\x87\xA3", *kCircle = "\xE2\x87\xA2";
 constexpr float kRowHeight = 56, kFileRow = 40;
@@ -430,7 +431,7 @@ private:
         case kPlay:
             hint = !disc_ok_ ? "Choose your disc image first." : built_ ? "Start the game." : "Turns the code on your disc into a program for this PC. This happens once.";
             break;
-        case kDisc: hint = "The .iso you made of your own Wild Arms 3 (USA) disc. You can also drop it on this window."; break;
+        case kDisc: hint = "The .iso you made of your own disc. You can also drop it on this window."; break;
         case kFolder: hint = "The game is built here, about 60 MB. Your saves and settings are kept here too."; break;
         default: hint = "Close this window.";
         }
@@ -444,9 +445,11 @@ private:
             c.text(left + 110, y, fitted(c, value, 14, room - 110 - right), 14, kSoftText);
             if (*state) c.text(left + room - right + 16, y, state, 14, state_color, kBold);
         };
-        c.box(left, 572, room, 1, kLine);
-        line(598, "Disc image", s_.disc.empty() ? "none yet" : s_.disc, s_.disc.empty() ? "" : disc_ok_ ? "USA" : "Not usable", disc_ok_ ? kGood : kError);
-        line(626, "Game folder", s_.folder, built_ ? "Built" : "Not built yet", built_ ? kGood : kHint);
+        c.box(left, 564, room, 1, kLine);
+        c.text(left, 588, "Disc needed", 14, kGold, kBold);
+        c.text(left + 110, 588, kDiscNeeded, 14, kWhite, kBold);
+        line(616, "Disc image", s_.disc.empty() ? "none yet" : s_.disc, s_.disc.empty() ? "" : disc_ok_ ? "USA" : "Not usable", disc_ok_ ? kGood : kError);
+        line(644, "Game folder", s_.folder, built_ ? "Built" : "Not built yet", built_ ? kGood : kHint);
         footer(c, "Select", "Quit");
     }
 
@@ -471,6 +474,7 @@ private:
             c.box(left + room + 24, 146 + h * static_cast<float>(top_) / all, 4, h * kFileRows / all, kSoft, 2);
         }
         if (files_.size() <= 1 && !asking_folder_) c.text(left, 220, "No disc images here.", 16, kHint);
+        if (!asking_folder_) c.text(left, 670, std::string("Disc needed: ") + kDiscNeeded, 14, kGold);
         footer(c, "Select", "Back");
     }
 

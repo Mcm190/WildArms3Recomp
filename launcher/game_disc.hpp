@@ -1,6 +1,6 @@
 #pragma once
 // Everything the game build needs from a Wild Arms 3 (USA) disc image. The same work as tools/wa3disc.py, which explains the formats and
-// is what development builds use; tests/test_game_disc.sh checks that both write the same files.
+// is what development builds use.
 
 #include <filesystem>
 #include <string>

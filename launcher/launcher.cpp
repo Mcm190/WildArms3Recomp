@@ -142,6 +142,13 @@ int start(std::vector<std::string> args) {
         }
         return std::string();
     };
+    if (flag("--help"))
+        return print("Usage: WildArms3Recomp [--rom <disc.iso>] [--data <game folder>] [option]\n"
+                     "  (none)         the first screen: choose the disc and folder, build, play\n"
+                     "  --no-launcher  start the game at once; the game must be built already\n"
+                     "  --prepare      build the game without a window, then stop\n"
+                     "  --version      show the version\n"
+                     "The disc needed is Wild Arms 3 for PlayStation 2, USA release, SCUS-97203."), 0;
     if (flag("--version")) return print(std::string("Wild Arms 3 Recompiled ") + WA3_VERSION), 0;
 
     wa3::Setup setup;

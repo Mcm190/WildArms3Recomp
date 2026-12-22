@@ -41,3 +41,26 @@ program has to be recorded from a running game.
 
 0x115970 builds the camera's matrices with `0x1033E0(matrix, distance, ax, ay, ...)` (view to screen) and
 `0x114760(matrix, ..., width, height)` (clipping). The first float of each matrix is the horizontal scale.
+
+## State the achievements read
+
+Addresses in the 32 MB of EE memory. `tools/make_achievements.py` uses most of them.
+
+| Address | What |
+|---|---|
+| 0x664894, 0x664896 | map and room (s16) |
+| 0x6649D0 + 0xB0·n | character n (Virginia, Jet, Clive, Gallows): +0x14 EXP, +0x18 HP, +0x20 maximum HP, +0x30..38 the ARM's five attribute levels, +0x3A its Upgrade Level (the screen shows one less), +0x5A LCK (4 = BEST), +0x5C level |
+| 0x664EEC, 0x664EF0 | Gella (u32), ECN |
+| 0x664D22 (8 bytes), 0x664D2A | Sandcraft shells, mounted main gun (7 = Ark Smasher) |
+| 0x668324 | inventory: 256 slots of item (s16), count (s16), 6 bytes. Migrant Level = count of item 95 + 1 |
+| 0x66B270 + 4·k | script variable k |
+| 0x66B470 | 8192 story flags, one bit each |
+| 0x5BECE6 | battle (s16), an index into the formation table at 0x44E350 |
+| 0x58E340 | battle state: bit 3 Sandcraft, bit 4 airship |
+| 0x66B420 (variable 0x6C) | battle result: small numbers ask the script for a scene in the middle of the fight (the fight goes on once flag 0x7FD is cleared), 98 = back from a fight that was won, 99 = won, with a scene to follow. Nothing after a lost one |
+| 0x669B58 | EXP won, -1 or 0 when none |
+| 0x590F90 + 0x2A60·u | HP of battle unit u (0..3 the party, 4.. the enemies) |
+| 0x5B8F30 + 48·i | numbers on screen: value, kind (1 damage, 2 miss), unit |
+| 0x668D24, 0x668D44 + 12·k | Secret Garden: the 8 beds; kind of plant k: +2 known, +6 grade |
+
+Battles can be tried from a dungeon room with `PS2_POKE`: battle to 0x576E54, background to 0x576E56, then 0x98000000 to 0x4DFC48.
