@@ -1,0 +1,24 @@
+# The game itself and anything derived from it never go in this repository.
+*.iso
+*.zip
+*.7z
+*.chd
+*.bin
+!engine/**/*.bin
+*.BIN
+*.elf
+*.ELF
+SCUS_972.03
+*.ps2
+/engine/games/
+/engine/generated/
+/engine/build/
+/engine/third_party/
+/engine/tools/emsdk/
+/local/
+/user/
+/build/
+/dist/
+/captures/
+*.log
+__pycache__/
