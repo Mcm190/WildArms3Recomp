@@ -96,10 +96,10 @@
       "label": "VSync",
       "choices": [
         { "label": "On", "set": { "vsync": "on" } },
-        { "label": "Fast (no waiting, no tearing)", "set": { "vsync": "fast" } },
+        { "label": "Fast (no tearing, less delay)", "set": { "vsync": "fast" } },
         { "label": "Off", "set": { "vsync": "off" } }
       ],
-      "defaults": { "vsync": "on" }
+      "defaults": { "vsync": "fast" }
     },
     {
       "id": "volume",
