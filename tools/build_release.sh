@@ -24,6 +24,7 @@ if [ "$platform" = linux ]; then
   chmod +x "$dl/appimagetool"
   export APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/$dl/appimagetool" APPIMAGE_RUNTIME="$PWD/$dl/runtime-x86_64"
   tools/fetch_sdl2.sh
+  [ -f engine/third_party/wgpu-native/lib/libwgpu_native.a ] || engine/scripts/fetch_wgpu.sh
 else
   sh engine/scripts/fetch_win_cross.sh
 fi

@@ -54,6 +54,29 @@ constexpr const char *kStampName = "wa3_game.stamp", *kCancelled = "Cancelled.";
 constexpr const char *kFlags[] = {"-mcpu=x86_64_v3", "-std=gnu++20", "-O2", "-DNDEBUG", "-DPS2_GPU", "-DPS2_GAME_CODE", "-g0", "-w", "-fno-sanitize=all",
                                   "-fno-stack-protector", "-ffp-contract=off", "-fvisibility=hidden", "-funwind-tables"};
 
+// A Windows library is made without zig's own driver, by the clang and the lld in it: builder/winlibs has the C and C++ libraries ready
+// (tools/make_winlibs.sh), and nothing goes through zig's cache, which needs a file lock that Wine and Proton do not have. The arguments
+// are the ones zig gives them (ZIG_VERBOSE_CC=1, ZIG_VERBOSE_LINK=1).
+std::vector<std::string> windows_compiler(const fs::path &zig) {
+    std::vector<std::string> a = {utf8(zig), "clang", "--no-default-config", "-target", "x86_64-unknown-windows-gnu", "-fno-lto", "-fhosted", "-nostdinc", "-nostdinc++",
+        "-D__MSVCRT_VERSION__=0xE00", "-D_WIN32_WINNT=0x0a00", "-D__CRT__NO_INLINE", "-D_LIBCPP_ABI_VERSION=1", "-D_LIBCPP_ABI_NAMESPACE=__1", "-D_LIBCPP_HAS_THREADS=1",
+        "-D_LIBCPP_HAS_MONOTONIC_CLOCK", "-D_LIBCPP_HAS_TERMINAL", "-D_LIBCPP_HAS_MUSL_LIBC=0", "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS",
+        "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS", "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0", "-D_LIBCPP_HAS_FILESYSTEM=1", "-D_LIBCPP_HAS_RANDOM_DEVICE",
+        "-D_LIBCPP_HAS_LOCALIZATION", "-D_LIBCPP_HAS_UNICODE", "-D_LIBCPP_HAS_WIDE_CHARACTERS", "-D_LIBCPP_HAS_NO_STD_MODULES", "-D_LIBCPP_PSTL_BACKEND_SERIAL",
+        "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE", "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE",
+        "-fno-omit-frame-pointer", "-fno-asynchronous-unwind-tables", "-Wno-pragma-pack"};
+    const fs::path lib = zig.parent_path() / "lib";
+    for (const char *d : {"libcxx/include", "libcxxabi/include", "include", "libc/include/x86_64-windows-gnu", "libc/include/generic-mingw",
+                          "libc/include/x86_64-windows-any", "libc/include/any-windows-any", "libunwind/include"})
+        a.insert(a.end(), {"-isystem", utf8(lib / d)});
+    for (const char *f : kFlags) a.push_back(std::string(f) == "-mcpu=x86_64_v3" ? "-march=x86-64-v3" : f);
+    return a;
+}
+std::vector<std::string> windows_linker(const fs::path &zig, const fs::path &made, const fs::path &objects) {
+    return {utf8(zig), "lld-link", "-lldmingw", "-ERRORLIMIT:0", "-NOLOGO", "-BASE:6442450944", "-BUILD-ID:NO", "-MACHINE:X64", "-DLL", "-BREPRO", "-OUT:" + utf8(made),
+            "-ALTERNATENAME:__image_base__=__ImageBase", "@" + utf8(objects)};
+}
+
 std::string read_text(const fs::path &p) {
     std::ifstream f(p, std::ios::binary);
     std::stringstream s;
@@ -191,7 +214,7 @@ std::string Builder::stamp() const {
     std::error_code ec;
     for (const auto &e : fs::directory_iterator(builder_, ec))
         if (e.is_regular_file(ec)) files.push_back(e.path());
-    for (const char *dir : {"gamelib", "include"})
+    for (const char *dir : {"gamelib", "include", "winlibs"})
         for (fs::recursive_directory_iterator it(builder_ / dir, ec), end; !ec && it != end; it.increment(ec))
             if (it->is_regular_file(ec)) files.push_back(it->path());
     std::sort(files.begin(), files.end());
@@ -266,9 +289,11 @@ std::string Builder::steps(const std::string &disc, BuildProgress &p) const {
     for (const auto &j : jobs) total += static_cast<double>(j.first) + kFixed;
 
     p.say("Compiling the game for your PC");
-    std::vector<std::string> flags = {"-target", target()};
-    flags.insert(flags.end(), std::begin(kFlags), std::end(kFlags));
-    if (!for_windows()) flags.push_back("-fPIC");
+    std::vector<std::string> flags = windows_compiler(zig);
+    if (!for_windows()) {
+        flags = {utf8(zig), "c++", "-target", target(), "-fPIC"};
+        flags.insert(flags.end(), std::begin(kFlags), std::end(kFlags));
+    }
     for (const fs::path &d : {builder_ / "include", gen}) flags.push_back("-I" + utf8(d));
     unsigned workers = std::clamp(std::thread::hardware_concurrency(), 1u, 64u);
     if (const std::uint64_t mb = free_memory_mb()) workers = std::clamp(static_cast<unsigned>(mb / 600), 1u, workers);  // a compiler takes up to about 500 MB
@@ -283,8 +308,7 @@ std::string Builder::steps(const std::string &disc, BuildProgress &p) const {
         pool.emplace_back([&, t] {
             for (std::size_t i; !failed && !p.cancel && (i = next++) < jobs.size();) {
                 objects[i] = obj / (utf8(jobs[i].second.stem()) + ".o");
-                std::vector<std::string> args = {utf8(zig), "c++"};
-                args.insert(args.end(), flags.begin(), flags.end());
+                std::vector<std::string> args = flags;
                 args.insert(args.end(), {"-c", utf8(jobs[i].second), "-o", utf8(objects[i])});
                 if (run(args, logs[t], cache, p.cancel) != 0) failed = true;
                 std::lock_guard l(lock);
@@ -303,9 +327,15 @@ std::string Builder::steps(const std::string &disc, BuildProgress &p) const {
     p.say("Putting it together");
     std::string list;  // in a file: the names are too long for a Windows command line
     for (const fs::path &o : objects) list += "\"" + utf8(o.generic_u8string()) + "\"\n";
+    if (for_windows()) {
+        std::istringstream libs(read_text(builder_ / "winlibs" / "libs.txt"));
+        for (std::string l; std::getline(libs, l);) list += "\"" + utf8((builder_ / "winlibs" / l).generic_u8string()) + "\"\n";
+    }
     if (!write_text(obj / "objects.txt", list)) return "Can't write to " + utf8(work_) + ".";
     const fs::path made = work_ / (std::string("new_") + library_name());
-    if (run({utf8(zig), "c++", "-target", target(), "-shared", "-s", "-o", utf8(made), "@" + utf8(obj / "objects.txt")}, log_, cache, p.cancel) != 0)
+    const std::vector<std::string> link = for_windows() ? windows_linker(zig, made, obj / "objects.txt")
+                                                        : std::vector<std::string>{utf8(zig), "c++", "-target", target(), "-shared", "-s", "-o", utf8(made), "@" + utf8(obj / "objects.txt")};
+    if (run(link, log_, cache, p.cancel) != 0)
         return "Linking the game code failed. setup.log in the game folder says why.";
     for (const auto &e : fs::directory_iterator(work_, ec))  // the linker's import library and symbols are of no use here
         if (e.path().extension() == ".lib" || e.path().extension() == ".pdb") fs::remove(e.path(), ec);

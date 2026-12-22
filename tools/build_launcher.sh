@@ -4,7 +4,7 @@
 # windows: cross-compiled; first engine/scripts/fetch_win_cross.sh (llvm-mingw, SDL2).
 set -euo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"; ROOT="$top/engine"; platform="${1:-linux}"; dir="$ROOT/build/launcher-$platform"
-"$top/tools/fetch_zig.sh" "$platform"
+"$top/tools/fetch_zig.sh" linux; [ "$platform" = linux ] || "$top/tools/fetch_zig.sh" "$platform"
 args=(-DCMAKE_BUILD_TYPE=Release -DPS2_GAME_LIBRARY=ON -DPS2_REQUIRE_SDL2=ON -DPS2_GS_PCSX2=ON "-DWA3_VERSION_SUFFIX=${WA3_VERSION_SUFFIX:-}")
 if [ "$platform" = windows ]; then
   args+=(-DCMAKE_TOOLCHAIN_FILE="$ROOT/cmake/win-x86_64-mingw.cmake" -DPS2_WIN_STATIC=ON -DWA3_ZIG="$top/build/zig-windows")
@@ -17,3 +17,4 @@ else
 fi
 cmake -S "$ROOT" -B "$dir" -G Ninja "${args[@]}" > /dev/null
 ninja -C "$dir" "-j${PS2_JOBS:-$(nproc)}" ps2run wa3_builder
+[ "$platform" != windows ] || "$top/tools/make_winlibs.sh" "$dir/app/builder/winlibs"
