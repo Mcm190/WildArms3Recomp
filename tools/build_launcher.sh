@@ -11,6 +11,9 @@ if [ "$platform" = windows ]; then
 else
   . "$ROOT/scripts/cxx.sh"
   args+=("${cxx_flags[@]}" -DWA3_ZIG="$top/build/zig")
+  if [ -d "$top/build/linux-deps" ]; then  # for the AppImage (tools/fetch_sdl2.sh)
+    args+=(-DCMAKE_PREFIX_PATH="$top/build/linux-deps" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib')
+  fi
 fi
 cmake -S "$ROOT" -B "$dir" -G Ninja "${args[@]}" > /dev/null
 ninja -C "$dir" "-j${PS2_JOBS:-$(nproc)}" ps2run wa3_builder

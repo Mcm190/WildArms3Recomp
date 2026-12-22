@@ -1,0 +1,122 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Wild Arms 3 Recompiled",
+  "repo": "Mcm190/WildArms3Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Wild Arms 3 (USA) disc image (.iso)",
+      "help": "Needs the PlayStation 2 USA release, SCUS-97203, as an .iso (2.68 GB).",
+      "formats": [
+        { "type": "file", "extensions": ["iso"] }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["WildArms3Recomp.exe", "AppRun"],
+    "args": ["--no-launcher", "--data", "{data}", "--rom={input:game}"]
+  },
+  "prepare": {
+    "program": ["WildArms3Recomp.exe", "AppRun"],
+    "args": ["--prepare", "--data", "{data}", "--rom={input:game}"],
+    "label": "Build the game from your disc",
+    "done": ["{data}/game/wa3_game.stamp"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/keys.ini" }]
+    }
+  ],
+  "saves": ["{data}/memcard.ps2"],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "saves": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "exit_codes": {
+    "2": "That disc image can't be read. Use an .iso of your disc.",
+    "3": "That's a different game or release. This needs Wild Arms 3 (USA), SCUS-97203.",
+    "4": "Building the game was cancelled.",
+    "5": "The game couldn't be built or loaded. setup.log in the game's data folder says why."
+  },
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window mode",
+      "help": "F11 switches at any time.",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "off" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "on" } }
+      ],
+      "defaults": { "fullscreen": "off" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "How finely the game is drawn. Match window follows the size of the window or screen.",
+      "choices": [
+        { "label": "Match window", "set": { "resolution": "window" } },
+        { "label": "Original (448 lines)", "set": { "resolution": "original" } },
+        { "label": "720p", "set": { "resolution": "720" } },
+        { "label": "1080p", "set": { "resolution": "1080" } },
+        { "label": "1440p", "set": { "resolution": "1440" } },
+        { "label": "2160p (4K)", "set": { "resolution": "2160" } }
+      ],
+      "defaults": { "resolution": "window" }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "help": "The game's camera shows more to the sides in a wide picture.",
+      "choices": [
+        { "label": "Match window (widescreen, ultrawide)", "set": { "aspect": "window" } },
+        { "label": "Original (4:3)", "set": { "aspect": "4:3" } },
+        { "label": "16:9", "set": { "aspect": "16:9" } },
+        { "label": "21:9", "set": { "aspect": "21:9" } },
+        { "label": "32:9", "set": { "aspect": "32:9" } }
+      ],
+      "defaults": { "aspect": "window" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame rate",
+      "choices": [
+        { "label": "Match screen", "set": { "frame_rate": "screen" } },
+        { "label": "120", "set": { "frame_rate": "120" } },
+        { "label": "60", "set": { "frame_rate": "60" } },
+        { "label": "30", "set": { "frame_rate": "30" } }
+      ],
+      "defaults": { "frame_rate": "60" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "choices": [
+        { "label": "On", "set": { "vsync": "on" } },
+        { "label": "Fast (no waiting, no tearing)", "set": { "vsync": "fast" } },
+        { "label": "Off", "set": { "vsync": "off" } }
+      ],
+      "defaults": { "vsync": "on" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "volume": "100" }
+    },
+    {
+      "id": "rumble",
+      "label": "Rumble strength",
+      "group": "Controllers",
+      "slider": { "key": "rumble", "min": 0, "max": 100, "step": 10, "format": "%d" },
+      "defaults": { "rumble": "100" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves and settings", "help": "Your memory card, quick saves and keys.ini.", "open": "saves" }
+  ]
+}
