@@ -69,8 +69,8 @@ tools/build_windows.sh
 That is the build for working on the project, with the game code inside. The downloads hold no game code and are made without a disc:
 
 ```sh
-tools/build_release.sh --container linux 1.0.0 dist   # the AppImage, in an Ubuntu 24.04 container (podman)
-tools/build_release.sh windows 1.0.0 dist             # the Windows zip
+tools/build_release.sh --container linux 1.0.1 dist   # the AppImage, in an Ubuntu 24.04 container (podman)
+tools/build_release.sh windows 1.0.1 dist             # the Windows zip
 ```
 
 The `.exe` needs no DLLs beside it. It is played under Proton; on Windows itself only its start and its compiler are tested so far.

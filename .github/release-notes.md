@@ -8,3 +8,7 @@ Wild Arms 3 (PlayStation 2, USA) as a native PC program, built on your PC from y
 Choose your disc image, choose a game folder, and press Build the Game. That happens once and takes a few minutes. Then play.
 
 RecompLauncher sets it up from the same files.
+
+### New in 1.0.1
+
+- The game now tells RecompLauncher the same game id that RecompLauncher uses for it, for the achievements. They appear in RecompLauncher once its team has accepted the list. Nothing else has changed.
