@@ -148,7 +148,7 @@ Uint32 g_notice_until = 0;
 std::atomic<int> g_beep_request{0};
 bool g_beep_on = true;
 
-// The quick menu (F1, the extra menu key of keys.ini (none by default), hold Select then press Start or the Guide button on a controller;
+// The quick menu (Esc, F1, the extra menu key of keys.ini (none by default), L3 + R3 or the Guide button on a controller;
 // host/quickmenu.cpp). While it is open the
 // emulation thread waits at the end of its frame (on_vblank), so the game stands still and makes no sound, and the window thread keeps
 // drawing the last picture with the panel over it. The game's controller ports get nothing while it is open, and after it a port gets
@@ -802,25 +802,7 @@ void poll_port(int port) {
     if (pad) {
         for (const PadBinding &b : kPadButtons)
             if (b.button != SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, b.button)) pressed |= b.mask;
-        // Select, then Start opens the quick menu, and the game must get neither. So the game gets this Select late: once it has been
-        // held for 300 ms without Start, or as a short press when it is let go without Start. (Start first and then Select would
-        // already have reached the game: the way is Select first.) A Select of the keyboard (Tab) is not held back.
-        static Uint32 select_since[4] = {}, select_tap_until[4] = {};
-        static bool select_combo[4] = {};
-        const bool sel = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK), st = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
-        const Uint32 now = SDL_GetTicks();
-        bool select_to_game = false;
-        if (sel) {
-            if (!select_since[port]) select_since[port] = now ? now : 1;
-            if (st) select_combo[port] = true;
-            select_to_game = !select_combo[port] && now - select_since[port] >= 300;
-        } else {
-            if (select_since[port] && !select_combo[port]) select_tap_until[port] = now + 80;
-            select_since[port] = 0;
-            select_combo[port] = false;
-        }
-        if (select_to_game || static_cast<Sint32>(select_tap_until[port] - now) > 0) pressed |= kSelect;
-        if (sel && st) pressed &= ~kStart;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) pressed |= kSelect;
         const auto trigger = [&](SDL_GameControllerAxis a, std::uint16_t bit, std::uint8_t &pressure) {
             const int v = SDL_GameControllerGetAxis(pad, a);
             if (v <= 2000 || (pressed & bit)) return;
@@ -1225,7 +1207,13 @@ bool is_help_key(SDL_Scancode k) {
 
 bool is_menu_key(SDL_Scancode k) {
     const std::vector<int> &keys = g_keys.inputs[keymap::Menu];
-    return k == SDL_SCANCODE_F1 || std::find(keys.begin(), keys.end(), static_cast<int>(k)) != keys.end();
+    return k == SDL_SCANCODE_F1 || k == SDL_SCANCODE_ESCAPE || std::find(keys.begin(), keys.end(), static_cast<int>(k)) != keys.end();
+}
+
+// button b went down on this controller: are both sticks pressed in now?
+bool both_sticks(SDL_GameController *pad, int b) {
+    return pad && ((b == SDL_CONTROLLER_BUTTON_LEFTSTICK && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) ||
+                   (b == SDL_CONTROLLER_BUTTON_RIGHTSTICK && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK)));
 }
 
 // the pointer in window pixels (events can be in the SDL renderer's logical units; the mouse state is not)
@@ -1248,10 +1236,9 @@ bool menu_event(const SDL_Event &e) {
         if (e.type == SDL_CONTROLLERBUTTONDOWN) {
             SDL_GameController *pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
             const int b = e.cbutton.button;
-            const bool both = pad && ((b == SDL_CONTROLLER_BUTTON_START && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) ||
-                                      (b == SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)));
+            const bool both = both_sticks(pad, b);
             if (b == SDL_CONTROLLER_BUTTON_GUIDE || both) {
-                open_menu(b == SDL_CONTROLLER_BUTTON_GUIDE ? "the controller's Guide button" : "Select + Start on the controller");
+                open_menu(b == SDL_CONTROLLER_BUTTON_GUIDE ? "the controller's Guide button" : "L3 + R3 on the controller");
                 return true;
             }
         }
@@ -1271,7 +1258,7 @@ bool menu_event(const SDL_Event &e) {
     switch (e.type) {
     case SDL_KEYDOWN: {
         const SDL_Scancode k = e.key.keysym.scancode;
-        if (!e.key.repeat && is_menu_key(k)) {
+        if (!e.key.repeat && is_menu_key(k) && k != SDL_SCANCODE_ESCAPE) {  // Esc goes one page back first
             close_menu("its key");
             return true;
         }
@@ -1305,6 +1292,10 @@ bool menu_event(const SDL_Event &e) {
     }
     case SDL_KEYUP: return true;
     case SDL_CONTROLLERBUTTONDOWN:
+        if (both_sticks(SDL_GameControllerFromInstanceID(e.cbutton.which), e.cbutton.button)) {
+            close_menu("L3 + R3");
+            return true;
+        }
         switch (e.cbutton.button) {
         case SDL_CONTROLLER_BUTTON_DPAD_UP: move(-1); break;
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN: move(1); break;

@@ -112,7 +112,7 @@ constexpr Command kCommands[kEntries] = {Command::resume,   Command::save,     C
                                          Command::sharp_2d, Command::overscan, Command::widescreen, Command::fullscreen, Command::keys,
                                          Command::change_keys, Command::quit};
 // the program's key for the same thing, shown dim at the right end of the entry
-constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "", "F11", "", "", ""};
+constexpr const char *kKeys[kEntries] = {"Esc", "F5", "F8", "F2", "", "", "", "", "", "F11", "", "", ""};
 constexpr int kVisibleRows = 11;  // lines of the keys page shown at once; the page scrolls
 constexpr int kKeysPageChars = 58;
 
@@ -286,7 +286,7 @@ bool Menu::select_at(int x, int y) {
 
 void Menu::draw_keys(int window_width, int window_height, const Values &values, Picture &out) {
     static const std::string kTitleText = "Change keys - the game waits", kHint = "Enter / click: change a key     Esc / Circle: back",
-                             kFixed = "Not usable: F1 F2 F5 F8 F9 F11 (the program's)", kCapture = "Press a key or mouse button... (Esc: cancel)";
+                             kFixed = "Not usable: Esc F1 F2 F5 F8 F9 F11 (the program's)", kCapture = "Press a key or mouse button... (Esc: cancel)";
     key_rows_ = static_cast<int>(values.key_rows.size());
     fit();
     const int n = key_rows_, shown = std::min(n, kVisibleRows);
@@ -354,7 +354,7 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
         draw_keys(window_width, window_height, values, out);
         return;
     }
-    static const std::string kTitleText = "Quick menu - the game waits", kHint = "Enter / Cross: OK     F1 / Esc / Circle: back",
+    static const std::string kTitleText = "PC options", kHint = "Enter / Cross: OK     Esc / Circle: back",
                              kLicense[] = {"Free software, GPL-3.0-or-later, no warranty", "Source: github.com/exoteric33/ps2-native-recomp"};
     std::string lines[kEntries];
     std::size_t chars = std::max({kTitleText.size(), kHint.size(), kLicense[0].size(), kLicense[1].size()});

@@ -209,11 +209,6 @@ int main() {
     std::printf("each button\n");
     for (const Expect &e : kButtons) {
         button(0, e.sdl, true);
-        // the window holds Select back for 300 ms (the quick menu is Select, then Start), then gives it to the game
-        if (e.sdl == SDL_CONTROLLER_BUTTON_BACK) {
-            SDL_Delay(320);
-            pump();
-        }
         const auto a = poll_state(0);
         const bool pressure_ok = e.pressure < 0 || a[9 + e.pressure] == 0xFF;
         int others = 0;
@@ -222,11 +217,6 @@ int main() {
         check(buttons(a) == (1u << e.bit) && pressure_ok && !others, "%-24s buttons %04X%s", e.name, buttons(a),
               e.pressure < 0 ? "" : (std::string(", pressure ") + std::to_string(a[9 + e.pressure])).c_str());
         button(0, e.sdl, false);
-        // a Select that was let go is still given to the game for 80 ms
-        if (e.sdl == SDL_CONTROLLER_BUTTON_BACK) {
-            SDL_Delay(120);
-            pump();
-        }
         check(buttons(poll_state(0)) == 0, "%-24s released", e.name);
     }
     button(0, SDL_CONTROLLER_BUTTON_GUIDE, true);
@@ -239,6 +229,28 @@ int main() {
     button(0, SDL_CONTROLLER_BUTTON_A, false);
     button(0, SDL_CONTROLLER_BUTTON_GUIDE, true);
     button(0, SDL_CONTROLLER_BUTTON_GUIDE, false);
+
+    std::printf("both sticks pressed in: the PC options\n");
+    for (const auto &[first, second] : {std::pair{SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK},
+                                        std::pair{SDL_CONTROLLER_BUTTON_RIGHTSTICK, SDL_CONTROLLER_BUTTON_LEFTSTICK}}) {
+        const auto both = [&] {
+            button(0, first, true);
+            button(0, second, true);
+            const auto held = buttons(poll_state(0));
+            button(0, first, false);
+            button(0, second, false);
+            return held;
+        };
+        check(both() == 0, "they open: the game does not get the two buttons");
+        button(0, SDL_CONTROLLER_BUTTON_X, true);
+        check(buttons(poll_state(0)) == 0, "open: the game gets no button");
+        button(0, SDL_CONTROLLER_BUTTON_X, false);
+        both();
+        poll_state(0);
+        button(0, SDL_CONTROLLER_BUTTON_A, true);
+        check(buttons(poll_state(0)) == 1u << 14, "pressed again they close it: the game gets Cross");
+        button(0, SDL_CONTROLLER_BUTTON_A, false);
+    }
 
     std::printf("triggers (L2, R2) with pressure\n");
     for (const auto &[sdl, name, bit, index] : {std::tuple{SDL_CONTROLLER_AXIS_TRIGGERLEFT, "LT -> L2", 8, 19}, std::tuple{SDL_CONTROLLER_AXIS_TRIGGERRIGHT, "RT -> R2", 9, 20}}) {

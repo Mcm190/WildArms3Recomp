@@ -10,3 +10,11 @@
 - [ ] Options menu, remappable controls
 - [ ] First-run setup, AppImage, Windows build
 - [ ] RecompLauncher manifest and achievements
+- [x] PC options on Escape, F1, L3 + R3 or the Guide button
+
+## Known problems
+
+- `ps2padtest`: "game stops the motors" fails, also in the unmodified framework (rumble may not stop at once).
+- The pad test needs no real controller connected; run it isolated from `/dev/input` otherwise.
+- VU1 programs are translated from recordings of test runs. One that was never seen runs in the interpreter, which is slow.
+- Thin lines at the edges of some 2D pictures (title logo, copyright text).
