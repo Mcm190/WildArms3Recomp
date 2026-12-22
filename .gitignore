@@ -22,3 +22,4 @@ SCUS_972.03
 /captures/
 *.log
 __pycache__/
+vkd3d-proton.cache*
