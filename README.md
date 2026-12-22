@@ -21,4 +21,4 @@ A static recompilation of **Wild Arms 3** (PlayStation 2, USA, SCUS-97203) for L
 |---|---|
 | `tools/wa3disc.py` | checks the disc and extracts every code overlay with its entry points |
 | `tests/` | tests that need no game data: `python3 tests/test_wa3disc.py` |
-| `docs/` | [design](docs/DESIGN.md), [game internals](docs/GAME-INTERNALS.md), [status](docs/STATUS.md) |
+| `docs/` | [design](docs/DESIGN.md), [game internals](docs/GAME-INTERNALS.md), [achievements](docs/ACHIEVEMENTS.md), [status](docs/STATUS.md) |
