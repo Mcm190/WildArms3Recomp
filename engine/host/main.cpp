@@ -755,7 +755,14 @@ const int ps2run_compiled_for_fma = 1;
 const int ps2run_compiled_for_fma = 0;
 #endif
 
+#ifdef PS2_GAME_LIBRARY  // launcher/launcher.cpp has the program's main; it comes here once it knows the disc and has the game's code
+#ifdef _WIN32
+void ps2_connect_output() { connect_output(); }
+#endif
+int ps2_host_main(int argc, char **argv) {
+#else
 int main(int argc, char **argv) {
+#endif
     // first: what can go wrong from here on is reported (crash::install), and this thread keeps stack for the report
 #ifdef _WIN32
     ps2::host::reserve_crash_stack();
@@ -771,6 +778,7 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     // The runtime uses short SDL/condition-variable waits; request 1 ms timer granularity for Windows pacing.
     timeBeginPeriod(1);
+#ifndef PS2_GAME_LIBRARY
     connect_output();
     // argv is in the ANSI code page and loses every character outside it: take the UTF-16 command line and use it as UTF-8
     std::vector<std::string> utf8_args;
@@ -784,6 +792,7 @@ int main(int argc, char **argv) {
         argc = wide_argc;
         argv = utf8_argv.data();
     }
+#endif
 #endif
     // A game packed into this very file (tools/ps2_disc_toolkit bundle) starts with no program: the disc comes from
     // the file itself and the saves go beside it. Any option after the name still works (--frames, --window, ...).

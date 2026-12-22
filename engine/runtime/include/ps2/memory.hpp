@@ -11,7 +11,8 @@ inline constexpr std::uint32_t kRamSize = 32u << 20;
 inline constexpr std::uint32_t kScratchpadBase = 0x70000000u;
 inline constexpr std::uint32_t kScratchpadSize = 16u << 10;
 
-#ifdef PS2_LIVE_EE
+#if defined(PS2_LIVE_EE) || defined(PS2_GAME_CODE)
+// PS2_GAME_CODE: the library with the whole game (game_library.hpp).
 // A library of main processor code compiled while the game runs (ee_live_abi.hpp) reaches the memory through a pointer it is handed
 // when it is loaded: it is not linked to the runner's g_ram.
 extern std::uint8_t *g_live_ram;

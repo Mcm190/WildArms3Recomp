@@ -506,6 +506,7 @@ void vblank() {
     track_words();
     ee::live::frame_tick();   // code windows that settled are translated in the background, finished libraries come in here (docs/gvz.md)
     path1_vblank_fence();
+    if (g_options.on_frame) g_options.on_frame();
     if (g_options.on_vblank) g_options.on_vblank();
     path1_vblank_hand_on();
     iop::sio2::flush_cards();
@@ -763,6 +764,7 @@ bool load_state(const std::uint8_t *data, std::size_t size) {
         // every frame back now, before the first frame runs, not at its end.
         apply_patches(false);
         g_resumed = true;
+        if (g_options.on_state_loaded) g_options.on_state_loaded();
         std::fprintf(stderr, "[state] loaded frame %llu\n", static_cast<unsigned long long>(g_frames));
         return true;
     } catch (const std::exception &e) {

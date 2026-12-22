@@ -71,6 +71,8 @@ struct Options {
     // right in either mode. set_widescreen() switches the picture's 16:9 stretch and these words together, at a frame boundary.
     std::vector<Patch> wide_patches;
     std::function<void()> on_vblank;
+    std::function<void()> on_frame;         // once per frame, before on_vblank: the game stands still and its memory can be read
+    std::function<void()> on_state_loaded;  // after every load_state
     // Called about every 20 ms by the game's own thread while it waits for something long (a live translation, ee_live.cpp). Set by a window run
     // that has the game on the window thread (--frames-dir, PS2_ONE_THREAD): that thread must go on taking window messages, or Windows marks the
     // window "not responding" after 5 s and ends the program when the player closes it (no crash line: nothing crashed). Empty when the window has a thread of its own.
