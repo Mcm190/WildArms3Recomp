@@ -91,6 +91,10 @@ class Disc(unittest.TestCase):
     def test_empty_overlay_has_no_entries(self):
         self.assertEqual(w.Overlay(overlay(1, 'e.bin', [NOP] * 48)).entries(), [])
 
+    def test_function_after_an_empty_one(self):
+        o = w.Overlay(overlay(1, 'a.bin', [w.JR_RA, NOP, NOP, NOP, w.JR_RA, NOP, NOP, NOP, 0x27BDFFF0, w.JR_RA, NOP, NOP]))
+        self.assertEqual(o.entries(), [64, 80, 96])
+
     def test_damaged_headers(self):
         good = overlay(1, 'a.bin', [NOP] * 16)
         with self.assertRaises(w.DiscError):

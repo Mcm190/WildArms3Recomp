@@ -131,7 +131,8 @@ class Overlay:
                 if i < len(w):
                     found.add(i * 4)
                 first = False
-            elif w[i] == JR_RA:
+                continue  # this instruction may be a return itself: an empty function
+            if w[i] == JR_RA:
                 i += 2
                 # a return in the middle of a function is followed by code at once; only aligned positions start one
                 if i < len(w) and (w[i] == 0 or i % 2 == 0):
