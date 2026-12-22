@@ -7,7 +7,8 @@
 - [x] 60 pictures a second in the field, battles and scenes; 30 and 120+ (mixed pictures) as options; VSync
 - [x] PC options on Escape, F1, L3 + R3 or the Guide button; keyboard, mouse and controller layouts
 - [x] Windows `.exe`, cross-compiled; runs under Proton
-- [ ] Tried on a Windows PC
+- [x] The Windows program and its compiler start on Windows (GitHub's test PC)
+- [ ] Played on a Windows PC
 - [x] First-run setup: disc image and folder, then the game is built on the player's PC, on Linux and under Proton
 - [x] AppImage and Windows zip, made without any game data, also by GitHub
 - [x] RecompLauncher manifest (checked against its rules, not yet tried in RecompLauncher itself)

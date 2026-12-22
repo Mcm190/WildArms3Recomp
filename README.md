@@ -73,7 +73,7 @@ tools/build_release.sh --container linux 1.0.0 dist   # the AppImage, in an Ubun
 tools/build_release.sh windows 1.0.0 dist             # the Windows zip
 ```
 
-The `.exe` needs no DLLs beside it. It is tested under Proton, not yet on a Windows PC.
+The `.exe` needs no DLLs beside it. It is played under Proton; on Windows itself only its start and its compiler are tested so far.
 
 ## Layout
 
