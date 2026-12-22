@@ -37,7 +37,9 @@ linux)
     shaderc=""; for n in libshaderc_shared.so.1 libshaderc.so.1; do shaderc="${shaderc:-$(ldconfig -p | awk -v n="$n" '$1 == n && /x86-64/ {print $NF; exit}')}"; done
     [ -n "$shaderc" ] || { echo "no shaderc library on this system" >&2; exit 1; }
     cp -L "$shaderc" "$lib/"
-    ldd "$shaderc" | awk '/=> \// {print $1, $3}' | grep -vE '^(libc|libm|libdl|libpthread|librt|libstdc\+\+|libgcc_s)\.' | while read -r name file; do cp -L "$file" "$lib/$name"; done
+    ldd "$shaderc" | awk '/=> \// {print $1, $3}' | while read -r name file; do
+        case "$name" in libc.*|libm.*|libdl.*|libpthread.*|librt.*|libstdc++.*|libgcc_s.*) ;; *) cp -L "$file" "$lib/$name" ;; esac
+    done
     cp "$root/launcher/icon.png" "$dir/wildarms3recomp.png"; cp "$root/launcher/icon.png" "$icons/wildarms3recomp.png"
     cat > "$dir/wildarms3recomp.desktop" <<EOF
 [Desktop Entry]
