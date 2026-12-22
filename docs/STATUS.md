@@ -1,20 +1,21 @@
 # Status
 
-- [x] Framework chosen
-- [x] Every code overlay on the disc catalogued and extracted, with entry points
-- [x] Framework set up in `engine/`; boots, new game and the opening scenes play with all main processor code translated ahead of time
-- [ ] Vector unit programs catalogued
-- [ ] Live translation off, no missing code
-- [ ] Resolution up to 4K, 16:9 and ultrawide
-- [ ] 60 fps
-- [ ] Options menu, remappable controls
-- [ ] First-run setup, AppImage, Windows build
-- [ ] RecompLauncher manifest and achievements
-- [x] PC options on Escape, F1, L3 + R3 or the Guide button
+- [x] Every code overlay on the disc catalogued, extracted and translated ahead of time
+- [x] Vector unit programs translated ahead of time
+- [x] Runs with live translation switched off, no missing code in the areas visited
+- [x] Resolutions up to 5K, 4:3 to 32:9 with a wider view
+- [x] 60 pictures a second in the field, battles and scenes; 30 and 120+ (mixed pictures) as options; VSync
+- [x] PC options on Escape, F1, L3 + R3 or the Guide button; keyboard, mouse and controller layouts
+- [x] Windows `.exe`, cross-compiled; runs under Proton
+- [ ] Tried on a Windows PC
+- [ ] First-run setup (ISO and output folder), AppImage, release packages
+- [ ] RecompLauncher manifest
+- [ ] Achievements: [the list](ACHIEVEMENTS.md) is written, the rules that unlock them are not
+- [ ] Played through from start to end
 
 ## Known problems
 
+- Map 60, room 873: a machine shows scrambled textures.
+- Thin lines at the edges of some 2D pictures at high resolutions.
+- Some rooms end at the edge of the console's 4:3 view, so black shows beside them in wide pictures.
 - `ps2padtest`: "game stops the motors" fails, also in the unmodified framework (rumble may not stop at once).
-- The pad test needs no real controller connected; run it isolated from `/dev/input` otherwise.
-- VU1 programs are translated from recordings of test runs. One that was never seen runs in the interpreter, which is slow.
-- Thin lines at the edges of some 2D pictures (title logo, copyright text).

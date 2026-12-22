@@ -16,3 +16,5 @@ Changes made for Wild Arms 3 are the later commits to this folder.
 - `runtime/src/gs/pcsx2/wire.cpp`: the 8 black lines at the top and the bottom of the game's picture are cut off in the window.
 - `engine/host/stretch.*`: the sound can be held while the options are open (`SoundPipe::hold`), so it does not run dry when they close.
 - Options for resolution (real sizes, `resolution` in keys.ini instead of `scale`), VSync and frame rate. `gs/pcsx2/panel.cpp` lays the picture before the shown one over it for the pictures between two of the game's; `GSRenderer.cpp` tells where the picture is in the window and can leave a present out.
+- `cmake/pcsx2-gs.cmake`: PCSX2's renderer also builds for Windows on Linux (header names in lower case).
+- `pcsx2-gs/.../DX11/D3D.cpp` and `shaders/dx11/tfx.fx`: two things the shader compiler of Wine and Proton does not know are said another way, so Direct3D draws there too.

@@ -530,7 +530,19 @@ wil::com_ptr_nothrow<ID3DBlob> D3D::CompileShader(D3D::ShaderType type, D3D::Sha
 
 	wil::com_ptr_nothrow<ID3DBlob> blob;
 	wil::com_ptr_nothrow<ID3DBlob> error_blob;
-	const HRESULT hr = D3DCompile(code.data(), code.size(), "0", macros, nullptr, entry_point, target,
+	// ps2-native-recomp: the shader compiler of Wine and Proton does not know SV_DepthLessEqual, which only tells the graphics chip
+	// that it may test the depth early. SV_Depth draws the same.
+	static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+	std::string plain;
+	if (wine && code.find("SV_DepthLessEqual") != std::string_view::npos)
+	{
+		plain = code;
+		for (size_t at; (at = plain.find("SV_DepthLessEqual")) != std::string::npos;)
+			plain.replace(at, 17, "SV_Depth");
+	}
+	const std::string_view source = plain.empty() ? code : std::string_view(plain);
+
+	const HRESULT hr = D3DCompile(source.data(), source.size(), "0", macros, nullptr, entry_point, target,
 		debug ? flags_debug : flags_non_debug, 0, blob.put(), error_blob.put());
 
 	std::string error_string;

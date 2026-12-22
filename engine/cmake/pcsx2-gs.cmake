@@ -17,6 +17,14 @@ target_compile_definitions(ps2pcsx2gs_flags INTERFACE PCSX2_GS_LIBRARY)
 target_compile_options(ps2pcsx2gs_flags INTERFACE
     -fno-exceptions -fno-strict-aliasing -ffp-contract=fast -w
     -include "${GSP}/pcsx2/PrecompiledHeader.h")
+if(WIN32 AND NOT CMAKE_HOST_WIN32)
+    # Built on Linux: file names there tell upper from lower case, and llvm-mingw's headers are all lower case.
+    foreach(header Windows KnownFolders Memory Psapi ShlObj VersionHelpers WeakReference)
+        string(TOLOWER ${header} lower)
+        file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/win-headers/${header}.h" CONTENT "#include <${lower}.h>\n")
+    endforeach()
+    target_include_directories(ps2pcsx2gs_flags INTERFACE "${CMAKE_BINARY_DIR}/win-headers")
+endif()
 if(WIN32)
     target_include_directories(ps2pcsx2gs_flags INTERFACE "${GSP}/3rdparty/winwil/include" "${GSP}/3rdparty/d3d12memalloc/include")
     target_compile_definitions(ps2pcsx2gs_flags INTERFACE
