@@ -430,6 +430,8 @@ bool open(const BackendOptions& options)
 	EmuConfig.GS.UpscaleMultiplier = options.scale;
 	EmuConfig.GS.AspectRatio = AspectRatioType::RAuto4_3_3_2; // with a custom ratio: any shape
 	EmuConfig.CurrentCustomAspectRatio = options.aspect;
+	GSState::s_shape_2d = (4.0f / 3.0f) / options.aspect;
+	EmuConfig.GS.Crop[1] = EmuConfig.GS.Crop[3] = 8; // Wild Arms 3 leaves 8 of its 448 lines black at the top and at the bottom
 	EmuConfig.CurrentAspectRatio = EmuConfig.GS.AspectRatio; // the one the present reads
 	EmuConfig.GS.FXAA = false;
 	// the fixes for this game: PCSX2's list (PS2_GS_LIST=0 leaves it out), then what the player sets

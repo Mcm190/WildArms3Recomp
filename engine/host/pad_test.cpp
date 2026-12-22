@@ -280,7 +280,9 @@ int main() {
         for (const auto &[value, want] : {std::pair{-32768, 0x00}, std::pair{-16384, 0x40}, std::pair{0, 0x80}, std::pair{16384, 0xC0}, std::pair{32767, 0xFF}}) {
             axis(0, s.sdl, value);
             const auto a = poll_state(0);
-            ok = ok && a[s.byte] == want && buttons(a) == 0;
+            // the right stick to the side is the camera, L1 and R1
+            const unsigned turns = s.byte != 5 ? 0u : want == 0x00 ? 1u << 10 : want == 0xFF ? 1u << 11 : 0u;
+            ok = ok && a[s.byte] == want && buttons(a) == turns;
             for (int b = 5; b <= 8; ++b)
                 if (b != s.byte && a[b] != 0x80) ok = false;
             char text[16];
@@ -455,14 +457,84 @@ int main() {
         check(bad == 2 && c.renderer == -1 && c.scale == 0, "what is neither is reported and left out: %zu problems", bad);
     }
 
-    std::printf("quick menu: the renderer's entry\n");
-    for (const bool two : {true, false}) {
+    std::printf("the PC options' menu\n");
+    {
+        using quickmenu::Id;
+        using Kind = quickmenu::Row::Kind;
+        const auto tabs = [](int resolution) {
+            std::vector<quickmenu::Tab> t(2);
+            t[0].name = "A", t[1].name = "B";
+            quickmenu::Row heading, one, two, line;
+            heading.kind = Kind::heading, heading.label = "H";
+            one.kind = Kind::choice, one.id = Id::scale, one.label = "R", one.options = {"1", "2", "3"}, one.chosen = resolution;
+            two.kind = Kind::slider, two.id = Id::volume, two.label = "V", two.chosen = 10;
+            line.kind = Kind::binding, line.id = Id::binding, line.label = "Cross", line.action = keymap::Cross;
+            t[0].rows = {heading, one, two}, t[1].rows = {line};
+            return t;
+        };
         quickmenu::Menu menu;
         menu.open();
-        menu.set_renderer_entry(two);
-        bool seen = false;
-        for (int i = 0; i < 20; ++i, menu.move(1)) seen = seen || menu.side() == quickmenu::Command::renderer;
-        check(seen == two, two ? "reached in a program with two renderers" : "passed over in a program with one");
+        menu.set_tabs(tabs(1));
+        check(menu.row() && menu.row()->id == Id::scale, "opens on the first row that is no heading");
+        const quickmenu::Event right = menu.side(1);
+        check(right.id == Id::scale && right.value == 2, "right: the next choice");
+        menu.set_tabs(tabs(2));
+        check(menu.side(1).id == Id::none, "right at the last choice: nothing");
+        check(menu.choose().value == 0, "Enter goes round");
+        menu.move(1);
+        check(menu.side(1).id == Id::none && menu.side(-1).value == 9, "a slider stops at its end");
+        menu.move(1);
+        check(!menu.row() && menu.choose().id == Id::none && menu.choose().id == Id::quit, "Quit Game asks once");
+        menu.turn_tab(1);
+        menu.side(1);
+        const quickmenu::Event wait = menu.choose();
+        check(wait.id == Id::capture && wait.pad && menu.capturing_pad(), "a button's line waits for the controller");
+        menu.stop_capture();
+        for (const auto &[w, h] : {std::pair{1280, 720}, std::pair{3440, 1440}, std::pair{640, 480}, std::pair{200, 100}}) {
+            quickmenu::Picture p;
+            menu.draw(w, h, p);
+            check(p.width == w && p.height == h && p.rgba.size() == static_cast<std::size_t>(w) * static_cast<std::size_t>(h), "drawn for %d x %d", w, h);
+        }
+        quickmenu::Picture p;
+        menu.draw(1280, 720, p);
+        const quickmenu::Event quit = menu.click(p.width * 85 / 100, p.height * 11 / 100);
+        check(quit.id == Id::none && !menu.row(), "a click on Quit Game asks first");
+    }
+
+    std::printf("layouts and the controller's buttons\n");
+    {
+        std::vector<std::string> problems;
+        keymap::Config c;
+        keymap::parse(keymap::default_file_text(), c, problems);
+        check(problems.empty() && keymap::scheme_of(c) == 0, "the file of the first start is the first layout (%zu problems)", problems.size());
+        for (int i = 0; i < keymap::kSchemeCount; ++i) {
+            std::vector<int> changed;
+            keymap::apply_scheme(c, i, changed);
+            std::string text = keymap::default_file_text();
+            for (int a = 0; a < keymap::kChangeableCount; ++a) text = keymap::with_inputs(text, a, c.inputs[a]);
+            text = keymap::with_setting(text, "mouse_camera", c.mouse_camera ? "on" : "off");
+            keymap::Config back = keymap::defaults();
+            keymap::parse(text, back, problems);
+            bool twice = false;
+            std::vector<int> seen;
+            for (int a = 0; a < keymap::kMenuCount; ++a)
+                for (int k : c.inputs[a]) twice = twice || std::count(seen.begin(), seen.end(), k), seen.push_back(k);
+            check(problems.empty() && keymap::scheme_of(back) == i && !twice, "%s: written, read again, no key twice", keymap::scheme_name(i));
+        }
+        c = keymap::defaults();
+        std::vector<int> changed;
+        std::string message;
+        check(keymap::assign_pad(c, keymap::Cross, SDL_CONTROLLER_BUTTON_B, changed, message) && c.pads[keymap::Circle] == std::vector<int>{SDL_CONTROLLER_BUTTON_A} && changed.size() == 2,
+              "Cross takes B: Circle gets A");
+        std::string text = keymap::default_file_text();
+        for (int a : changed) text = keymap::with_pads(text, a, c.pads[a]);
+        text = keymap::with_pads(text, keymap::L1, {keymap::kPadLeftTrigger});
+        keymap::Config back = keymap::defaults();
+        keymap::parse(text, back, problems);
+        check(problems.empty() && back.pads[keymap::Cross] == c.pads[keymap::Cross] && back.pads[keymap::Circle] == c.pads[keymap::Circle] &&
+                  back.pads[keymap::L1] == std::vector<int>{keymap::kPadLeftTrigger}, "written and read again");
+        keymap::parse("aspect = 21:9\nvolume = 40\nrumble = 120\naspect = 1:1\npad_cross = nothing\n", back, problems);
+        check(problems.size() == 3 && back.aspect > 2.3f && back.volume == 40 && back.rumble == 100, "wrong values are left out: %zu problems", problems.size());
     }
 
     unplug(0);

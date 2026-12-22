@@ -69,19 +69,16 @@ enum Button : std::uint16_t {
     kTriangle = 1u << 12, kCircle = 1u << 13, kCross = 1u << 14, kSquare = 1u << 15,
 };
 
-struct PadBinding {
-    SDL_GameControllerButton button;
+struct ActionBit {
+    int action;
     std::uint16_t mask;
 };
 
-constexpr PadBinding kPadButtons[] = {
-    {SDL_CONTROLLER_BUTTON_A, kCross},          {SDL_CONTROLLER_BUTTON_B, kCircle},
-    {SDL_CONTROLLER_BUTTON_X, kSquare},         {SDL_CONTROLLER_BUTTON_Y, kTriangle},
-    {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, kL1},  {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, kR1},
-    {SDL_CONTROLLER_BUTTON_LEFTSTICK, kL3},     {SDL_CONTROLLER_BUTTON_RIGHTSTICK, kR3},
-    {SDL_CONTROLLER_BUTTON_BACK, kSelect},      {SDL_CONTROLLER_BUTTON_START, kStart},
-    {SDL_CONTROLLER_BUTTON_DPAD_UP, kUp},       {SDL_CONTROLLER_BUTTON_DPAD_DOWN, kDown},
-    {SDL_CONTROLLER_BUTTON_DPAD_LEFT, kLeft},   {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, kRight},
+constexpr ActionBit kActionBits[] = {
+    {keymap::DpadUp, kUp},   {keymap::DpadDown, kDown}, {keymap::DpadLeft, kLeft}, {keymap::DpadRight, kRight},
+    {keymap::Cross, kCross}, {keymap::Circle, kCircle}, {keymap::Square, kSquare}, {keymap::Triangle, kTriangle},
+    {keymap::L1, kL1},       {keymap::R1, kR1},         {keymap::L2, kL2},         {keymap::R2, kR2},
+    {keymap::L3, kL3},       {keymap::R3, kR3},         {keymap::Start, kStart},   {keymap::Select, kSelect},
 };
 
 SDL_Window *g_window = nullptr;
@@ -120,6 +117,7 @@ void window_stage(const char *name) {
 keymap::Config g_keys = keymap::defaults();
 std::string g_keys_path;
 std::filesystem::file_time_type g_keys_time{};
+int g_mouse_turn = 0;  // mouse counts to the side that did not turn the camera yet
 int g_mouse_sum_x = 0, g_mouse_sum_y = 0;  // mouse counts since the last sample (only while the mouse pushes a stick)
 Uint32 g_mouse_sample = 0;
 double g_mouse_vx = 0.0, g_mouse_vy = 0.0;  // counts per millisecond, smoothed
@@ -154,15 +152,16 @@ bool g_beep_on = true;
 // drawing the last picture with the panel over it. The game's controller ports get nothing while it is open, and after it a port gets
 // nothing until its buttons are all let go (the Enter or Cross that chose "Resume" must not reach the game).
 quickmenu::Menu g_menu;
+std::atomic<float> g_volume{1.0f};  // what the sound is multiplied with: the player's volume, or 0 behind other windows
+bool g_aspect_fixed = false;        // --aspect was given: keys.ini does not count
 std::atomic<bool> g_menu_hold{false};
-std::string g_key_note;  // the keys page's message line: what the last change did
 bool g_menu_redraw = false;  // show the picture again: the panel changed while the game sends none
 quickmenu::Picture g_menu_picture;
 SDL_Texture *g_menu_texture = nullptr;  // the panel for the SDL renderer (PS2_SDL_RENDERER=1)
 int g_menu_texture_w = 0, g_menu_texture_h = 0;
 Uint32 g_menu_opened_ticks = 0;
 bool g_block_input[4] = {};
-int g_stick_step[4] = {};  // the left stick moving the highlight: -1 up, 1 down, 0 near the middle
+int g_stick_step[4][2] = {};  // the left stick in the menu, to the side and up and down: -1, 1, 0 near the middle
 // The inner resolution (PS2_SCALE): the one of this run, and the one keys.ini holds for the next start (the menu changes that one).
 int g_scale_now = 1, g_scale_next = 1;
 bool g_renderer_locked = false, g_other_renderer = false;  // PS2_GS was set before the start; PCSX2's renderer drew when the scale was last looked at
@@ -277,7 +276,8 @@ void rumble(int port) {
     last_strong[port] = strong;
     last_weak[port] = weak;
     sent[port] = now;
-    SDL_GameControllerRumble(pad, static_cast<Uint16>(strong * 65535.0), weak ? 0xFFFF : 0, strong > 0.0 || weak ? 200 : 0);
+    const double power = g_keys.rumble / 100.0;
+    SDL_GameControllerRumble(pad, static_cast<Uint16>(strong * power * 65535.0), weak ? static_cast<Uint16>(power * 65535.0) : 0, strong > 0.0 || weak ? 200 : 0);
 }
 
 const char *pad_kind(SDL_GameController *pad) {
@@ -502,9 +502,9 @@ void play_pad_script() {
 
 void apply_mouse_mode() {
     // a mouse that pushes a stick needs the pointer locked in the window, else it runs into the window's edge
-    const bool want = g_window && g_keys.mouse_stick != 0 && !g_menu.is_open() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS);
+    const bool want = g_window && (g_keys.mouse_stick != 0 || g_keys.mouse_camera) && !g_menu.is_open() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS);
     if ((SDL_GetRelativeMouseMode() == SDL_TRUE) != want) SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
-    g_mouse_sum_x = g_mouse_sum_y = 0;
+    g_mouse_sum_x = g_mouse_sum_y = g_mouse_turn = 0;
     g_mouse_vx = g_mouse_vy = 0.0;
 }
 
@@ -724,6 +724,27 @@ void mouse_stick_value(std::uint8_t &x, std::uint8_t &y) {
     y = level(g_keys.mouse_invert & 2 ? -g_mouse_vy : g_mouse_vy);
 }
 
+// The mouse as the camera: the game only knows L1 (turn left) and R1 (turn right), so a movement holds one of them for as long as it is
+// far. -1, 0 or 1.
+int mouse_turns() {
+    static Uint32 last = SDL_GetTicks();
+    const Uint32 now = SDL_GetTicks();
+    const double passed = now - last;
+    last = now;
+    if (!g_keys.mouse_camera) return 0;
+    const double moved = std::exchange(g_mouse_turn, 0) * g_keys.mouse_speed * 5.0 * (g_keys.mouse_invert & 1 ? -1 : 1);  // milliseconds
+    static double left = 0;
+    if (moved * left < 0) left = 0;  // the other way at once
+    left = std::clamp(left + moved, -250.0, 250.0);
+    if (std::abs(left) < 12) {
+        if (passed > 0) left *= 0.9;  // a hand that only trembles
+        return 0;
+    }
+    const int turn = left < 0 ? -1 : 1;
+    left = turn * std::max(0.0, std::abs(left) - passed);
+    return turn;
+}
+
 // the keyboard and the mouse as the first controller
 void read_keyboard(std::uint16_t &pressed, std::uint8_t &lx, std::uint8_t &ly, std::uint8_t &rx, std::uint8_t &ry) {
     static const std::uint16_t kDpad[] = {kUp, kDown, kLeft, kRight};
@@ -798,21 +819,30 @@ void poll_port(int port) {
     std::uint16_t pressed = 0;
     std::uint8_t l2 = 0xFF, r2 = 0xFF;
     std::uint8_t lx = 0x80, ly = 0x80, rx = 0x80, ry = 0x80;
-    if (port == 0) read_keyboard(pressed, lx, ly, rx, ry);
+    if (port == 0) {
+        read_keyboard(pressed, lx, ly, rx, ry);
+        if (const int turn = mouse_turns()) pressed |= turn < 0 ? kL1 : kR1;
+    }
     if (pad) {
-        for (const PadBinding &b : kPadButtons)
-            if (b.button != SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, b.button)) pressed |= b.mask;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) pressed |= kSelect;
-        const auto trigger = [&](SDL_GameControllerAxis a, std::uint16_t bit, std::uint8_t &pressure) {
-            const int v = SDL_GameControllerGetAxis(pad, a);
-            if (v <= 2000 || (pressed & bit)) return;
-            pressed |= bit;
-            pressure = static_cast<std::uint8_t>(std::max(1, v * 255 / 32767));
-        };
-        trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, kL2, l2);
-        trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, kR2, r2);
+        for (const ActionBit &b : kActionBits) {
+            for (int input : g_keys.pads[b.action]) {
+                if (input < keymap::kPadLeftTrigger) {
+                    if (SDL_GameControllerGetButton(pad, static_cast<SDL_GameControllerButton>(input))) pressed |= b.mask;
+                    continue;
+                }
+                const int v = SDL_GameControllerGetAxis(pad, input == keymap::kPadLeftTrigger ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+                const bool analog = b.mask == kL2 || b.mask == kR2;  // the other buttons are down from a third of the way
+                if (v <= (analog ? 2000 : 10000) || (pressed & b.mask)) continue;
+                pressed |= b.mask;
+                if (analog) (b.mask == kL2 ? l2 : r2) = static_cast<std::uint8_t>(std::max(1, v * 255 / 32767));
+            }
+        }
         stick(pad, SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, lx, ly);
         stick(pad, SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY, rx, ry);
+        if (g_keys.stick_camera) {  // the game turns its camera with L1 and R1 only
+            if (rx < 0x38) pressed |= kL1;
+            else if (rx > 0xC8) pressed |= kR1;
+        }
     }
     if (g_menu.is_open()) g_block_input[port] = true;
     if (g_block_input[port]) {
@@ -894,6 +924,8 @@ void cycle_look(int step = 1) {
 void toggle_fullscreen() {
     const bool full = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
     SDL_SetWindowFullscreen(g_window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    g_keys.fullscreen = !full;
+    rewrite_keys_file([&](const std::string &t) { return keymap::with_setting(t, "fullscreen", full ? "off" : "on"); }, "window mode");
 }
 
 void window_pixels(int &w, int &h) {
@@ -928,6 +960,208 @@ void show_panel(const quickmenu::Picture *p) {
 #endif
 }
 
+void apply_volume() {
+    const bool away = g_window && !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS);
+    const float v = static_cast<float>(g_keys.volume) / 100.0f;
+    g_volume = g_keys.mute_background && away ? 0.0f : v * v;  // squared: even steps to the ear
+}
+
+// The picture's shape from keys.ini to the game: its camera shows more to the sides in a wide one. It takes effect at the next frame.
+void apply_aspect() {
+    if (g_aspect_fixed || ps2::g_options.widescreen_built) return;
+    float shape = g_keys.aspect;
+    if (shape < 0 && g_keys.widescreen >= 0) shape = g_keys.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;  // a file from before the 'aspect' line
+    if (shape <= 0) {
+        int w = 0, h = 0;
+        if (g_window) window_pixels(w, h);
+        shape = w > 0 && h > 0 ? static_cast<float>(w) / static_cast<float>(h) : 16.0f / 9.0f;
+    }
+    // The window shows 432 of the game's 448 lines (gs/pcsx2/wire.cpp, Crop): a picture that fills it is this much wider than the game's
+    // whole one. 4:3 stays what it is on the console.
+    if (shape > 1.34f && ps2::gs::offered_backend()) shape *= 432.0f / 448.0f;
+    shape = std::clamp(shape, 4.0f / 3.0f, 4.0f);
+    if (std::fabs(shape - ps2::aspect_wanted()) > 0.002f) ps2::set_aspect(shape);
+}
+
+void keep_setting(const char *name, const std::string &value) {
+    rewrite_keys_file([&](const std::string &t) { return keymap::with_setting(t, name, value); }, name);
+}
+
+// --- what the PC options show ---
+
+struct Shape {
+    const char *name, *word;  // in the menu, in keys.ini
+    float value;
+};
+constexpr Shape kShapes[] = {{"Fill window", "window", 0}, {"4:3", "4:3", 4.0f / 3}, {"16:9", "16:9", 16.0f / 9}, {"21:9", "21:9", 21.0f / 9}, {"32:9", "32:9", 32.0f / 9}};
+constexpr int kRumble[] = {0, 35, 65, 100};
+constexpr double kMouseSpeeds[] = {0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4};
+
+SDL_GameController *first_pad() {
+    for (SDL_GameController *pad : g_pads)
+        if (pad) return pad;
+    return nullptr;
+}
+
+quickmenu::Device pad_device(SDL_GameController *pad) {
+    switch (pad ? SDL_GameControllerGetType(pad) : SDL_CONTROLLER_TYPE_UNKNOWN) {
+    case SDL_CONTROLLER_TYPE_PS3: case SDL_CONTROLLER_TYPE_PS4: case SDL_CONTROLLER_TYPE_PS5: return quickmenu::Device::playstation;
+    default: return quickmenu::Device::xbox;
+    }
+}
+
+// a controller's button as the symbol font has it, for the make of the connected one
+quickmenu::Chip pad_chip(int input, bool sony) {
+    static const struct {
+        int input;
+        const char *xbox, *sony;
+    } kSymbols[] = {
+        {SDL_CONTROLLER_BUTTON_A, "\u21D3", "\u21E3"}, {SDL_CONTROLLER_BUTTON_B, "\u21D2", "\u21E2"}, {SDL_CONTROLLER_BUTTON_X, "\u21D0", "\u21E0"},
+        {SDL_CONTROLLER_BUTTON_Y, "\u21D1", "\u21E1"}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, "\u2198", "\u21B0"}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, "\u2199", "\u21B1"},
+        {keymap::kPadLeftTrigger, "\u2196", "\u21B2"}, {keymap::kPadRightTrigger, "\u2197", "\u21B3"}, {SDL_CONTROLLER_BUTTON_LEFTSTICK, "\u21BA", "\u21BA"},
+        {SDL_CONTROLLER_BUTTON_RIGHTSTICK, "\u21BB", "\u21BB"}, {SDL_CONTROLLER_BUTTON_BACK, "\u21FA", "\u21E6"}, {SDL_CONTROLLER_BUTTON_START, "\u21FB", "\u21E8"},
+        {SDL_CONTROLLER_BUTTON_DPAD_UP, "\u219F", "\u219F"}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, "\u21A1", "\u21A1"}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, "\u219E", "\u219E"},
+        {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, "\u21A0", "\u21A0"}, {SDL_CONTROLLER_BUTTON_TOUCHPAD, "\u21E7", "\u21E7"},
+    };
+    for (const auto &k : kSymbols)
+        if (k.input == input) return {sony ? k.sony : k.xbox, true};
+    return {keymap::pad_name(input), false};
+}
+
+std::vector<quickmenu::Tab> menu_tabs() {
+    using quickmenu::Id;
+    using quickmenu::Row;
+    const auto button = [](Id id, const char *label, const char *text, const char *note = "") {
+        Row r;
+        r.kind = Row::Kind::button, r.id = id, r.label = label, r.text = text, r.note = note;
+        return r;
+    };
+    const auto choice = [](Id id, const char *label, std::vector<std::string> options, int chosen, const std::string &text, const std::string &note = "") {
+        Row r;
+        r.kind = Row::Kind::choice, r.id = id, r.label = label, r.options = std::move(options), r.chosen = chosen, r.text = text, r.note = note;
+        return r;
+    };
+    const auto slider = [](Id id, const char *label, int steps, int chosen, const std::string &value, const char *text) {
+        Row r;
+        r.kind = Row::Kind::slider, r.id = id, r.label = label, r.steps = steps, r.chosen = chosen, r.value = value, r.text = text;
+        return r;
+    };
+    const auto heading = [](const char *label) {
+        Row r;
+        r.kind = Row::Kind::heading, r.label = label;
+        return r;
+    };
+    const std::vector<std::string> off_on{"Off", "On"};
+    std::vector<quickmenu::Tab> tabs(4);
+
+    tabs[0].name = "Game";
+    tabs[0].rows = {
+        button(Id::resume, "Resume", "Back to the game.", "Esc, F1 or both sticks pressed in open and close these options at any time."),
+        button(Id::save, "Quick save", "Keeps this exact moment, anywhere in the game. There is one quick save, and a new one takes its place.\n\nThe game's own saves on the memory card are not touched.", "Key: F5"),
+        button(Id::load, "Quick load", "Goes back to the moment of the last quick save.", "Key: F8"),
+        button(Id::report, "Something is wrong here", "Writes a report about this moment into a folder next to the game: the picture, the log and the state. It stays on this computer.", "Key: F9"),
+    };
+
+    tabs[1].name = "Controls";
+    std::vector<Row> &controls = tabs[1].rows;
+    SDL_GameController *pad = first_pad();
+    const bool sony = pad_device(pad) == quickmenu::Device::playstation;
+    std::vector<std::string> schemes;
+    for (int i = 0; i < keymap::kSchemeCount; ++i) schemes.push_back(keymap::scheme_name(i));
+    const int scheme = keymap::scheme_of(g_keys);
+    if (scheme < 0) schemes.push_back("Custom");
+    controls.push_back(choice(Id::scheme, "Keyboard layout", schemes, scheme < 0 ? keymap::kSchemeCount : scheme,
+                              "*Keyboard + mouse*: W A S D to walk, the mouse turns the camera, left click confirms, right click dashes and cancels.\n\n"
+                              "*Keyboard*: the same without the mouse. Q and E turn the camera.\n\n*Classic*: the arrow keys with Z, X, A and S.",
+                              scheme < 0 ? "Choosing a layout replaces your own keys." : ""));
+    controls.push_back(choice(Id::mouse_camera, "Mouse turns the camera", off_on, g_keys.mouse_camera ? 1 : 0, "Move the mouse to the left and right to look around. The pointer stays in the window while you play."));
+    int speed = 0;
+    for (int i = 0; i < static_cast<int>(std::size(kMouseSpeeds)); ++i)
+        if (std::fabs(kMouseSpeeds[i] - g_keys.mouse_speed) < std::fabs(kMouseSpeeds[speed] - g_keys.mouse_speed)) speed = i;
+    char percent[16];
+    std::snprintf(percent, sizeof percent, "%.0f%%", g_keys.mouse_speed * 100);
+    controls.push_back(slider(Id::mouse_speed, "Mouse sensitivity", static_cast<int>(std::size(kMouseSpeeds)) - 1, speed, percent, "How far the camera turns when the mouse moves."));
+    controls.push_back(choice(Id::mouse_invert, "Invert mouse", off_on, g_keys.mouse_invert & 1, "Turns the camera the other way round."));
+    controls.push_back(choice(Id::stick_camera, "Right stick turns the camera", off_on, g_keys.stick_camera ? 1 : 0,
+                              "On the console only L1 and R1 turn the camera. With this on, the right stick does it too."));
+    int rumble_step = 0;
+    for (int i = 0; i < 4; ++i)
+        if (std::abs(kRumble[i] - g_keys.rumble) < std::abs(kRumble[rumble_step] - g_keys.rumble)) rumble_step = i;
+    controls.push_back(choice(Id::rumble, "Rumble", {"Off", "Low", "Medium", "Full"}, rumble_step, "How strong the controller shakes."));
+    controls.push_back(heading("Buttons"));
+    static const struct {
+        int action;
+        const char *symbol, *label, *text;
+    } kLines[] = {
+        {keymap::Cross, "\u21E3", "Confirm", "Talks, looks at things, picks things up and confirms in menus."},
+        {keymap::Circle, "\u21E2", "Cancel, dash", "Runs in the field and goes back in menus. Cancels an encounter when the \"!\" shows and there is enough on the gauge."},
+        {keymap::Square, "\u21E0", "Use tool", "Uses the tool that is chosen. On the world map it searches the ground around you."},
+        {keymap::Triangle, "\u21E1", "Menu", "Opens the game's own menu."},
+        {keymap::L1, "\u21B0", "Camera left", "Turns the camera. In menus: the character before."},
+        {keymap::R1, "\u21B1", "Camera right", "Turns the camera. In menus: the next character."},
+        {keymap::L2, "\u21B2", "Next character", "Changes who walks in front."},
+        {keymap::R2, "\u21B3", "Keep character", "Keeps the one who walks in front."},
+        {keymap::Start, "\u21F8", "Choose tool", "Shows the tools of the character in front. Starts the game at the title."},
+        {keymap::Select, "\u21F7", "Map", "Shows the map."},
+        {keymap::LeftUp, "\u21BE", "Walk up", ""}, {keymap::LeftDown, "\u21C2", "Walk down", ""}, {keymap::LeftLeft, "\u21BC", "Walk left", ""}, {keymap::LeftRight, "\u21C0", "Walk right", ""},
+        {keymap::DpadUp, "\u219F", "D-pad up", ""}, {keymap::DpadDown, "\u21A1", "D-pad down", ""}, {keymap::DpadLeft, "\u219E", "D-pad left", ""}, {keymap::DpadRight, "\u21A0", "D-pad right", ""},
+        {keymap::RightUp, "\u21BF", "Aim up", ""}, {keymap::RightDown, "\u21C3", "Aim down", ""}, {keymap::RightLeft, "\u21BD", "Aim left", ""}, {keymap::RightRight, "\u21C1", "Aim right", ""},
+        {keymap::L3, "\u21BA", "L3", "The left stick pressed in."}, {keymap::R3, "\u21BB", "R3", "The right stick pressed in."},
+    };
+    for (const auto &line : kLines) {
+        Row r;
+        r.kind = Row::Kind::binding, r.id = Id::binding, r.action = line.action, r.symbol = line.symbol, r.label = line.label, r.text = line.text;
+        for (int input : g_keys.inputs[line.action]) r.keys.push_back({keymap::input_name(input), false});
+        r.pad_fixed = !keymap::on_pad(line.action);
+        if (r.pad_fixed) r.pads.push_back({line.symbol, true});
+        else for (int input : g_keys.pads[line.action]) r.pads.push_back(pad_chip(input, sony));
+        r.note = r.pad_fixed ? "Choose it to set another key." : "Choose it to set another key, or go right for the controller's button.";
+        controls.push_back(std::move(r));
+    }
+    controls.push_back(button(Id::defaults, "Back to the defaults", "Puts back the keys and the controller's buttons as they were at the first start."));
+
+    tabs[2].name = "Graphics";
+    std::vector<Row> &graphics = tabs[2].rows;
+    int w = 0, h = 0;
+    window_pixels(w, h);
+    std::vector<std::string> scales{"Native"};
+    for (int i = 2; i <= max_scale(); ++i) scales.push_back(std::to_string(i) + "x");
+    const int enough = std::clamp((h + 447) / 448, 1, max_scale());
+    graphics.push_back(choice(Id::scale, "Resolution", scales, g_scale_now - 1,
+                              "How finely the picture is drawn. *Native* is the console's 640 x 448, *3x* suits a 1080p screen, *4x* 1440p and *5x* 4K. More than that smooths the edges further.",
+                              "This window is " + std::to_string(w) + " x " + std::to_string(h) + ": " + (enough == 1 ? "Native" : std::to_string(enough) + "x") + " fills it."));
+    std::vector<std::string> shapes;
+    int shape = g_aspect_fixed || ps2::g_options.widescreen_built ? -1 : g_keys.aspect < 0 && g_keys.widescreen < 0 ? 0 : -1;
+    const float wanted = g_keys.aspect >= 0 ? g_keys.aspect : g_keys.widescreen == 1 ? 16.0f / 9 : 4.0f / 3;
+    for (int i = 0; i < static_cast<int>(std::size(kShapes)); ++i) {
+        shapes.push_back(kShapes[i].name);
+        if (shape < 0 && !g_aspect_fixed && std::fabs(kShapes[i].value - wanted) < 0.06f) shape = i;
+    }
+    graphics.push_back(choice(Id::aspect, "Aspect ratio", shapes, shape,
+                              "*Fill window* follows the window or the screen, ultrawide ones too. *4:3* is the console's.\n\nA wide picture shows more of the world to the left and right. Nothing is stretched or cut off.",
+                              g_aspect_fixed ? "--aspect sets it for this run." : ""));
+    graphics.push_back(choice(Id::fullscreen, "Window mode", {"Windowed", "Fullscreen"}, SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN ? 1 : 0, "Fullscreen without a border, at the screen's own resolution.", "Key: F11"));
+    if (ps2::gs::offered_backend() && g_gpu_present)
+        graphics.push_back(choice(Id::renderer, "Renderer", {"Accurate", "Simple"}, ps2::gs::backend_on() ? 0 : 1,
+                                  "*Accurate* is the PCSX2 project's renderer and draws everything as it should be. *Simple* is a small one for graphics chips that cannot run it."));
+    if (!ps2::gs::backend_on()) {
+        std::vector<std::string> looks;
+        for (int i = 0; i < keymap::kLookCount; ++i) looks.push_back(keymap::look_name(i));
+        graphics.push_back(choice(Id::look, "Picture look", looks, g_look, "How the picture is enlarged to the window.", "Key: F2"));
+        Row filter = choice(Id::sharp_2d, "Text and menus", {"Soft", "Sharp", "Sharpest"}, g_sharp_next, "How the game's letters and icons are enlarged.");
+        filter.badge = "Next start";
+        graphics.push_back(filter);
+        graphics.push_back(choice(Id::overscan, "Overscan crop", {"Off", "3%", "5%", "7%", "10%"}, g_overscan, "Cuts off the picture's border, which a TV used to hide."));
+    }
+
+    tabs[3].name = "Sound";
+    tabs[3].rows = {
+        slider(Id::volume, "Volume", 20, g_keys.volume / 5, std::to_string(g_keys.volume) + "%", "How loud the game is. Music, voices and effects have their own levels in the game's menu."),
+        choice(Id::mute, "Mute in the background", off_on, g_keys.mute_background ? 1 : 0, "No sound while another window is in front."),
+    };
+    return tabs;
+}
+
 // Makes the panel (the menu, or the note after it) for the window's size and hands it to the one who draws (or takes it away).
 void menu_paint(bool show_again = true) {
     if (show_again) g_menu_redraw = true;
@@ -940,24 +1174,18 @@ void menu_paint(bool show_again = true) {
     window_pixels(w, h);
     if (g_menu.is_open()) {
         g_scale_now = g_scale_next = static_cast<int>(ps2::video_scale());
-        quickmenu::Values v;
-        v.look = keymap::look_name(g_look);
-        v.renderer = ps2::gs::backend_on() ? "new (PCSX2)" : "classic";
-        v.scale_now = g_scale_now;
-        v.scale_next = g_scale_next;
-        v.scale_locked = false;
-        v.sharp_now = g_sharp_now;
-        v.sharp_next = g_sharp_next;
-        v.sharp_locked = g_sharp_locked;
-        v.overscan = g_overscan;
-        v.widescreen = ps2::widescreen_wanted();
-        v.widescreen_built = ps2::g_options.widescreen_built;
-        v.fullscreen = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
-        if (g_menu.on_keys_page()) {
-            for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
-            v.key_note = g_key_note;
+        g_menu.set_tabs(menu_tabs());
+        g_menu.draw(w, h, g_menu_picture);
+        static const std::string dump = ps2::os::env("PS2_MENU_DUMP");  // for tests and the manual's pictures: every panel as raw RGBA
+        if (!dump.empty()) {
+            static int number = 0;
+            char name[64];
+            std::snprintf(name, sizeof name, "/menu_%03d_%dx%d.rgba", number++, g_menu_picture.width, g_menu_picture.height);
+            if (std::FILE *f = ps2::os::open(dump + name, "wb")) {
+                std::fwrite(g_menu_picture.rgba.data(), 4, g_menu_picture.rgba.size(), f);
+                std::fclose(f);
+            }
         }
-        g_menu.draw(w, h, v, g_menu_picture);
     } else {
         quickmenu::Menu::draw_note(w, h, g_note_text, g_menu_picture);
     }
@@ -1010,11 +1238,8 @@ void open_menu(const char *why) {
     if (g_menu.is_open()) return;
     reload_keys_if_changed();
     g_note_text.clear();
-    g_key_note.clear();
     g_menu.open();
-    g_menu.set_picture_entries(!ps2::gs::backend_on());
-    g_menu.set_renderer_entry(ps2::gs::offered_backend() && g_gpu_present);
-    g_menu.set_key_rows(keymap::kChangeableCount);
+    g_menu.set_tabs(menu_tabs());
     g_menu_hold.store(true, std::memory_order_release);
     g_menu_opened_ticks = SDL_GetTicks();
     SDL_SetRelativeMouseMode(SDL_FALSE);  // the pointer can click the entries
@@ -1058,6 +1283,17 @@ void write_key_lines(const std::vector<int> &actions) {
         "new keys");
 }
 
+void write_pad_lines(const std::vector<int> &actions) {
+    if (actions.empty()) return;
+    rewrite_keys_file(
+        [&](const std::string &text) {
+            std::string out = text;
+            for (int a : actions) out = keymap::with_pads(out, a, g_keys.pads[a]);
+            return out;
+        },
+        "controller's buttons");
+}
+
 // the key card's and the menu's idea of a mouse button
 int mouse_input(Uint8 button) {
     switch (button) {
@@ -1070,130 +1306,165 @@ int mouse_input(Uint8 button) {
     }
 }
 
-// The keys page waits for a key: the next key or mouse button (wheel too) is the highlighted button's new key. Esc or a controller button
-// cancels. Always true for the events that belong to input (nothing reaches the game).
+// A line of the table of buttons waits: the next key, mouse button or controller button is its new one. Esc leaves it as it is.
 bool capture_event(const SDL_Event &e) {
-    int input = 0;
+    const bool pad = g_menu.capturing_pad();
+    int input = -1;
+    const auto leave = [] {
+        g_menu.stop_capture();
+        g_menu.set_message("Nothing changed.");
+        menu_paint();
+        return true;
+    };
     switch (e.type) {
     case SDL_KEYDOWN:
         if (e.key.repeat) return true;
-        if (e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
-            g_menu.stop_capture();
-            g_key_note = "Nothing changed.";
-            menu_paint();
-            return true;
-        }
-        input = e.key.keysym.scancode;
+        if (e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) return leave();
+        if (!pad) input = e.key.keysym.scancode;
         break;
-    case SDL_MOUSEBUTTONDOWN: input = mouse_input(e.button.button); break;
-    case SDL_MOUSEWHEEL: input = e.wheel.y > 0 ? keymap::kWheelUp : e.wheel.y < 0 ? keymap::kWheelDown : 0; break;
+    case SDL_MOUSEBUTTONDOWN:
+        if (pad) return leave();
+        input = mouse_input(e.button.button);
+        break;
+    case SDL_MOUSEWHEEL:
+        if (!pad && e.wheel.y) input = e.wheel.y > 0 ? keymap::kWheelUp : keymap::kWheelDown;
+        break;
     case SDL_CONTROLLERBUTTONDOWN:
-        g_menu.stop_capture();
-        g_key_note = "Nothing changed.";
-        menu_paint();
-        return true;
-    case SDL_KEYUP: case SDL_MOUSEBUTTONUP: case SDL_MOUSEMOTION: case SDL_CONTROLLERBUTTONUP: case SDL_CONTROLLERAXISMOTION: return true;
+        if (!pad || e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) return leave();
+        input = e.cbutton.button;
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (pad && e.caxis.value > 16000 && (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT))
+            input = e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? keymap::kPadLeftTrigger : keymap::kPadRightTrigger;
+        break;
+    case SDL_KEYUP: case SDL_MOUSEBUTTONUP: case SDL_MOUSEMOTION: case SDL_CONTROLLERBUTTONUP: return true;
     default: return false;
     }
-    if (input == 0) return true;
+    const quickmenu::Row *row = g_menu.row();
+    if (input < 0 || !row) return true;
     std::vector<int> changed;
     std::string message;
-    const int action = g_menu.key_row();
-    if (!keymap::assign_input(g_keys, action, input, changed, message)) {
-        g_key_note = message;  // (it stays waiting)
-    } else {
+    const bool done = pad ? keymap::assign_pad(g_keys, row->action, input, changed, message) : keymap::assign_input(g_keys, row->action, input, changed, message);
+    if (done) {
         g_menu.stop_capture();
-        g_key_note = message;
-        write_key_lines(changed);
+        if (pad) write_pad_lines(changed);
+        else write_key_lines(changed);
         std::fprintf(stderr, "[menu] keys: %s\n", message.c_str());
-    }
+    }  // (else it stays waiting)
+    g_menu.set_message(message);
     menu_paint();
     return true;
 }
 
-// what an entry does; step is -1 or 1 for left and right (Enter and a click go forward)
-void menu_command(quickmenu::Command c, int step) {
-    using quickmenu::Command;
-    switch (c) {
-    case Command::none: menu_paint(); return;  // (Quit asked once: the entry shows the question)
-    case Command::resume: close_menu("Resume"); return;
-    case Command::save:
-        close_menu("Quick save");
+// what the player changed or chose
+void menu_command(const quickmenu::Event &e) {
+    using quickmenu::Id;
+    std::vector<int> changed;
+    switch (e.id) {
+    case Id::none: case Id::binding: case Id::capture: break;
+    case Id::resume: case Id::close: close_menu("Resume"); return;
+    case Id::save: case Id::load:
+        close_menu(e.id == Id::save ? "Quick save" : "Quick load");
         g_note_wanted = true;  // the answer ("Saved") is shown over the picture
-        ps2::quick_request(ps2::QuickKey::save);
+        ps2::quick_request(e.id == Id::save ? ps2::QuickKey::save : ps2::QuickKey::load);
         return;
-    case Command::load:
-        close_menu("Quick load");
+    case Id::report:
+        close_menu("report");
         g_note_wanted = true;
-        ps2::quick_request(ps2::QuickKey::load);
+        ps2::quick_request(ps2::QuickKey::report);
         return;
-    case Command::renderer:  // two of them: left, right and Enter all mean the other one
+    case Id::renderer:
+        if (e.value == (ps2::gs::backend_on() ? 0 : 1)) break;
         close_menu("Renderer");
         g_note_wanted = true;
         ps2::quick_request(ps2::QuickKey::renderer);
         return;
-    case Command::look: cycle_look(step); break;
-    case Command::scale:
-        g_scale_now = g_scale_next = (static_cast<int>(ps2::video_scale()) - 1 + step + max_scale()) % max_scale() + 1;
+    case Id::look: cycle_look(e.value - g_look); break;
+    case Id::scale:
+        g_scale_now = g_scale_next = std::clamp(e.value + 1, 1, max_scale());
         ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_next));
         keep_scale(g_scale_next);
-        set_notice("Resolution " + std::to_string(g_scale_next) + "x" +
-                   (g_scale_locked ? " (PS2_SCALE still sets the next start)" : ""));
-        std::fprintf(stderr, "[menu] resolution switched live to %dx\n", g_scale_next);
+        if (g_scale_locked) g_menu.set_message("PS2_SCALE still sets the next start.");
         break;
-    case Command::sharp_2d:
+    case Id::sharp_2d:
         if (g_sharp_locked) {
-            set_notice("Text and menus are set by PS2_SHARP_2D; remove it to choose here");
+            g_menu.set_message("PS2_SHARP_2D sets this; remove it to choose here.");
             break;
         }
-        g_sharp_next = (g_sharp_next + step + 3) % 3;
-        g_keys.sharp_2d = g_sharp_next;
+        g_keys.sharp_2d = g_sharp_next = e.value;
         rewrite_keys_file([](const std::string &t) { return keymap::with_sharp_2d(t, g_sharp_next); }, "2D art filter");
-        set_notice(std::string("Text and menus: ") + keymap::sharp_2d_word(g_sharp_next) + (g_sharp_next == g_sharp_now ? "" : ", used when the game starts the next time"));
-        std::fprintf(stderr, "[menu] 2D art %s for the next start (this run: %s)\n", keymap::sharp_2d_word(g_sharp_next), keymap::sharp_2d_word(g_sharp_now));
         break;
-    case Command::overscan: {
-        static const char *const kCrop[] = {"off", "3%", "5%", "7%", "10%"};
-        g_overscan = (g_overscan + step + kOverscanCount) % kOverscanCount;
+    case Id::overscan:
+        g_overscan = std::clamp(e.value, 0, kOverscanCount - 1);
         apply_video_options();
-        set_notice(std::string("Overscan crop: ") + kCrop[g_overscan]);
-        std::fprintf(stderr, "[menu] overscan crop: %s\n", kCrop[g_overscan]);
+        break;
+    case Id::aspect: {
+        const Shape &shape = kShapes[std::clamp(e.value, 0, static_cast<int>(std::size(kShapes)) - 1)];
+        g_aspect_fixed = false;
+        g_keys.aspect = shape.value;
+        apply_aspect();
+        keep_setting("aspect", shape.word);
         break;
     }
-    case Command::widescreen: {
-        // takes effect at the game's next frame (the 16:9 stretch and the game's widescreen words together; ps2::set_widescreen)
-        if (ps2::g_options.widescreen_built) {
-            set_notice("Widescreen: 16:9 is built into this game");
-            std::fprintf(stderr, "[menu] widescreen: 16:9 is built into this game, not switched\n");
-            break;
-        }
-        const bool on = !ps2::widescreen_wanted();
-        ps2::set_widescreen(on);
-        g_keys.widescreen = on ? 1 : 0;
-        set_notice(std::string("Widescreen: ") + (on ? "16:9" : "4:3"));
-        std::fprintf(stderr, "[menu] widescreen %s\n", on ? "on" : "off");
-        rewrite_keys_file([on](const std::string &t) { return keymap::with_widescreen(t, on); }, "widescreen setting");
+    case Id::fullscreen:
+        if (e.value != ((SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) ? 1 : 0)) toggle_fullscreen();
         break;
-    }
-    case Command::fullscreen: toggle_fullscreen(); break;
-    case Command::change_keys: g_key_note.clear(); break;  // (the menu has switched to its keys page)
-    case Command::key_edit: g_key_note.clear(); break;     // (the highlighted line waits for a key now)
-    case Command::key_defaults: {
-        std::vector<int> changed;
-        keymap::restore_default_inputs(g_keys, changed);
+    case Id::volume:
+        g_keys.volume = std::clamp(e.value * 5, 0, 100);
+        apply_volume();
+        keep_setting("volume", std::to_string(g_keys.volume));
+        break;
+    case Id::mute:
+        g_keys.mute_background = e.value;
+        apply_volume();
+        keep_setting("mute_background", e.value ? "on" : "off");
+        break;
+    case Id::scheme:
+        if (e.value >= keymap::kSchemeCount) break;
+        keymap::apply_scheme(g_keys, e.value, changed);
         write_key_lines(changed);
-        g_key_note = changed.empty() ? "These are the default keys already." : "The default keys are back.";
-        std::fprintf(stderr, "[menu] the default keys are back (%zu button%s changed)\n", changed.size(), changed.size() == 1 ? "" : "s");
+        keep_setting("mouse_camera", g_keys.mouse_camera ? "on" : "off");
+        keep_setting("mouse_stick", "off");
+        break;
+    case Id::mouse_camera:
+        g_keys.mouse_camera = e.value;
+        keep_setting("mouse_camera", e.value ? "on" : "off");
+        break;
+    case Id::mouse_speed: {
+        g_keys.mouse_speed = kMouseSpeeds[std::clamp(e.value, 0, static_cast<int>(std::size(kMouseSpeeds)) - 1)];
+        char text[16];
+        std::snprintf(text, sizeof text, "%g", g_keys.mouse_speed);
+        keep_setting("mouse_speed", text);
         break;
     }
-    case Command::keys:
-        // the menu stays open behind the card (the game keeps holding); the card's own buttons close it when they save or load
-        show_key_card("Keys in the quick menu");
+    case Id::mouse_invert: {
+        g_keys.mouse_invert = (g_keys.mouse_invert & 2) | (e.value & 1);
+        static const char *const kWords[] = {"off", "x", "y", "both"};
+        keep_setting("mouse_invert", kWords[g_keys.mouse_invert]);
         break;
-    case Command::quit:
+    }
+    case Id::stick_camera:
+        g_keys.stick_camera = e.value;
+        keep_setting("stick_camera", e.value ? "on" : "off");
+        break;
+    case Id::rumble:
+        g_keys.rumble = kRumble[std::clamp(e.value, 0, 3)];
+        keep_setting("rumble", std::to_string(g_keys.rumble));
+        if (SDL_GameController *pad = first_pad()) SDL_GameControllerRumble(pad, static_cast<Uint16>(g_keys.rumble * 655), static_cast<Uint16>(g_keys.rumble * 655), 250);  // to feel it
+        break;
+    case Id::defaults:
+        keymap::apply_scheme(g_keys, 0, changed);
+        write_key_lines(changed);
+        keep_setting("mouse_camera", "on");
+        keep_setting("mouse_stick", "off");
+        keymap::restore_default_pads(g_keys, changed);
+        write_pad_lines(changed);
+        g_menu.set_message("The defaults are back.");
+        break;
+    case Id::quit:
         std::fprintf(stderr, "[menu] Quit the game: the memory card is written, the game ends\n");
         ps2::flush_memory_card();  // right away, as when the window is closed
-        ps2::halt("quit from the quick menu");
+        ps2::halt("quit from the PC options");
         close_menu("Quit the game");  // a game that waits for the menu must go on to see the halt
         return;
     }
@@ -1217,19 +1488,19 @@ bool both_sticks(SDL_GameController *pad, int b) {
 }
 
 // the pointer in window pixels (events can be in the SDL renderer's logical units; the mouse state is not)
-bool menu_pointer_select() {
+SDL_Point menu_pointer() {
     int x = 0, y = 0, ww = 1, wh = 1, pw = 0, ph = 0;
     SDL_GetMouseState(&x, &y);
     SDL_GetWindowSize(g_window, &ww, &wh);
     window_pixels(pw, ph);
-    return g_menu.select_at(x * pw / std::max(ww, 1), y * ph / std::max(wh, 1));
+    return {x * pw / std::max(ww, 1), y * ph / std::max(wh, 1)};
 }
 
 // Keys, buttons and the mouse for the menu. True when the event was the menu's (while it is open every key and button is).
 bool menu_event(const SDL_Event &e) {
-    using quickmenu::Command;
     if (!g_menu.is_open()) {
         if (e.type == SDL_KEYDOWN && !e.key.repeat && is_menu_key(e.key.keysym.scancode)) {
+            g_menu.set_device(quickmenu::Device::keyboard);
             open_menu((std::string("key ") + SDL_GetScancodeName(e.key.keysym.scancode)).c_str());
             return true;
         }
@@ -1238,28 +1509,32 @@ bool menu_event(const SDL_Event &e) {
             const int b = e.cbutton.button;
             const bool both = both_sticks(pad, b);
             if (b == SDL_CONTROLLER_BUTTON_GUIDE || both) {
+                g_menu.set_device(pad_device(pad));
                 open_menu(b == SDL_CONTROLLER_BUTTON_GUIDE ? "the controller's Guide button" : "L3 + R3 on the controller");
                 return true;
             }
         }
         return false;
     }
-    const auto side = [](int step) { menu_command(g_menu.side(), step); };
+    const auto side = [](int step) { menu_command(g_menu.side(step)); };
     const auto move = [](int step) {
         g_menu.move(step);
         menu_paint();
     };
-    // Esc, Circle, the right mouse button: one page back on the keys page, else the menu closes
-    const auto back = [](const char *why) {
-        if (g_menu.back()) menu_paint();
-        else close_menu(why);
+    const auto tabs = [](int step) {
+        g_menu.turn_tab(step);
+        g_menu.set_tabs(menu_tabs());
+        menu_paint();
     };
+    // the bottom line shows the buttons of what the player uses
+    if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) g_menu.set_device(quickmenu::Device::keyboard);
+    if (e.type == SDL_CONTROLLERBUTTONDOWN) g_menu.set_device(pad_device(SDL_GameControllerFromInstanceID(e.cbutton.which)));
     if (g_menu.capturing()) return capture_event(e);
     switch (e.type) {
     case SDL_KEYDOWN: {
         const SDL_Scancode k = e.key.keysym.scancode;
-        if (!e.key.repeat && is_menu_key(k) && k != SDL_SCANCODE_ESCAPE) {  // Esc goes one page back first
-            close_menu("its key");
+        if (!e.key.repeat && is_menu_key(k)) {
+            close_menu(SDL_GetScancodeName(k));
             return true;
         }
         switch (k) {
@@ -1267,25 +1542,25 @@ bool menu_event(const SDL_Event &e) {
         case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: move(1); break;
         case SDL_SCANCODE_LEFT: case SDL_SCANCODE_A: side(-1); break;
         case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_D: side(1); break;
+        case SDL_SCANCODE_Q: case SDL_SCANCODE_PAGEUP: tabs(-1); break;
+        case SDL_SCANCODE_E: case SDL_SCANCODE_PAGEDOWN: tabs(1); break;
+        case SDL_SCANCODE_TAB: tabs(e.key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE:
-            if (!e.key.repeat) menu_command(g_menu.choose(), 1);
+            if (!e.key.repeat) menu_command(g_menu.choose());
             break;
-        case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE:
-            if (!e.key.repeat) back(k == SDL_SCANCODE_ESCAPE ? "Esc" : "Backspace");
-            break;
+        case SDL_SCANCODE_BACKSPACE: if (!e.key.repeat) close_menu("Backspace"); break;
         // the program's keys keep working; those that need the game running close the menu first
-        case SDL_SCANCODE_F2: if (!e.key.repeat) menu_command(Command::look, 1); break;
-        case SDL_SCANCODE_F5: if (!e.key.repeat) menu_command(Command::save, 1); break;
-        case SDL_SCANCODE_F8: if (!e.key.repeat) menu_command(Command::load, 1); break;
-        case SDL_SCANCODE_F9:
-            if (!e.key.repeat) {
-                close_menu("F9");
-                ps2::quick_request(ps2::QuickKey::report);
-            }
+        case SDL_SCANCODE_F2:
+            if (!e.key.repeat) cycle_look(), menu_paint();
             break;
-        case SDL_SCANCODE_F11: if (!e.key.repeat) menu_command(Command::fullscreen, 1); break;
+        case SDL_SCANCODE_F5: if (!e.key.repeat) menu_command({quickmenu::Id::save}); break;
+        case SDL_SCANCODE_F8: if (!e.key.repeat) menu_command({quickmenu::Id::load}); break;
+        case SDL_SCANCODE_F9: if (!e.key.repeat) menu_command({quickmenu::Id::report}); break;
+        case SDL_SCANCODE_F11:
+            if (!e.key.repeat) toggle_fullscreen(), menu_paint();
+            break;
         default:
-            if (!e.key.repeat && is_help_key(k)) menu_command(Command::keys, 1);
+            if (!e.key.repeat && is_help_key(k)) show_key_card("its key, in the PC options");
             break;
         }
         return true;
@@ -1301,8 +1576,10 @@ bool menu_event(const SDL_Event &e) {
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN: move(1); break;
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: side(-1); break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: side(1); break;
-        case SDL_CONTROLLER_BUTTON_A: menu_command(g_menu.choose(), 1); break;  // Cross (the bottom button)
-        case SDL_CONTROLLER_BUTTON_B: back("Circle"); break;              // Circle (the right one)
+        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: tabs(-1); break;
+        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: tabs(1); break;
+        case SDL_CONTROLLER_BUTTON_A: menu_command(g_menu.choose()); break;  // Cross (the bottom button)
+        case SDL_CONTROLLER_BUTTON_B: close_menu("Circle"); break;           // Circle (the right one)
         case SDL_CONTROLLER_BUTTON_GUIDE: close_menu("the Guide button"); break;
         case SDL_CONTROLLER_BUTTON_START: close_menu("Start"); break;
         default: break;
@@ -1310,27 +1587,40 @@ bool menu_event(const SDL_Event &e) {
         return true;
     case SDL_CONTROLLERBUTTONUP: return true;
     case SDL_CONTROLLERAXISMOTION:
-        if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
-            // the left stick moves the highlight once per push
+        if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
+            // the left stick moves the highlight, or changes the value, once per push
             int port = 0;
             for (int p = 0; p < 4; ++p)
                 if (g_pads[p] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pads[p])) == e.caxis.which) port = p;
-            int &was = g_stick_step[port];
+            const bool vertical = e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
+            int &was = g_stick_step[port][vertical ? 1 : 0];
             const int now = e.caxis.value < -20000 ? -1 : e.caxis.value > 20000 ? 1 : (std::abs(e.caxis.value) < 8000 ? 0 : was);
-            if (now && now != was) move(now);
+            const bool pushed = now && now != was;
             was = now;
+            if (pushed && vertical) move(now);
+            else if (pushed) side(now);
         }
         return true;
-    case SDL_MOUSEMOTION:
-        if ((e.motion.xrel || e.motion.yrel) && menu_pointer_select()) menu_paint();  // only a pointer that moved (not one that the window moved under)
+    case SDL_MOUSEMOTION: {
+        if (!e.motion.xrel && !e.motion.yrel) return true;  // only a pointer that moved (not one that the window moved under)
+        const SDL_Point p = menu_pointer();
+        if (const quickmenu::Event change = g_menu.drag(p.x, p.y); change.id != quickmenu::Id::none) menu_command(change);
+        else if (g_menu.hover(p.x, p.y)) menu_paint();
         return true;
+    }
     case SDL_MOUSEBUTTONDOWN:
-        if (e.button.button == SDL_BUTTON_LEFT && menu_pointer_select()) menu_command(g_menu.choose(), 1);
-        else if (e.button.button == SDL_BUTTON_RIGHT) back("the right mouse button");
+        if (e.button.button == SDL_BUTTON_LEFT) {
+            const SDL_Point p = menu_pointer();
+            const quickmenu::Event change = g_menu.click(p.x, p.y);
+            g_menu.set_tabs(menu_tabs());
+            menu_command(change);
+        } else if (e.button.button == SDL_BUTTON_RIGHT) {
+            close_menu("the right mouse button");
+        }
         return true;
-    case SDL_MOUSEBUTTONUP: return true;
+    case SDL_MOUSEBUTTONUP: g_menu.release(); return true;
     case SDL_MOUSEWHEEL:
-        if (e.wheel.y) move(e.wheel.y > 0 ? -1 : 1);
+        if (e.wheel.y) g_menu.wheel(e.wheel.y), menu_paint();
         return true;
     default: return false;
     }
@@ -1422,6 +1712,7 @@ void poll() {
             int w = 0, h = 0;
             SDL_GetWindowSizeInPixels(g_window, &w, &h);
             ps2::resize_window(static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h));
+            apply_aspect();
         }
         if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_EXPOSED) && g_overlay_on)
             menu_paint();  // the panel for the new size
@@ -1431,7 +1722,9 @@ void poll() {
                 reload_keys_if_changed();
             }
             apply_mouse_mode();
+            apply_volume();
         }
+        if (e.type == SDL_MOUSEMOTION && g_keys.mouse_camera) g_mouse_turn += e.motion.xrel;
         if (e.type == SDL_MOUSEMOTION && g_keys.mouse_stick) {
             g_mouse_sum_x += e.motion.xrel;
             g_mouse_sum_y += e.motion.yrel;
@@ -1867,6 +2160,18 @@ void audio_callback(void *, Uint8 *stream, int length) {
     }
     ps2::crash::test_poll(ps2::crash::Thread::Sound);
     g_pipe->render(reinterpret_cast<std::int16_t *>(stream), static_cast<std::size_t>(length) / 4, audio_seconds(), mix_beep);
+    // the volume, gliding to a new value within the block so that it does not click
+    static float now = 1.0f;
+    const float want = g_volume.load(std::memory_order_relaxed);
+    if (now == 1.0f && want == 1.0f) return;
+    std::int16_t *samples = reinterpret_cast<std::int16_t *>(stream);
+    const int count = length / 4;
+    const float step = count ? (want - now) / static_cast<float>(count) : 0;
+    for (int i = 0; i < count; ++i) {
+        now += step;
+        for (int ch = 0; ch < 2; ++ch) samples[i * 2 + ch] = static_cast<std::int16_t>(static_cast<float>(samples[i * 2 + ch]) * now);
+    }
+    now = want;
 }
 
 void write_audio_dumps() {
@@ -1969,27 +2274,27 @@ bool open_window(bool fullscreen) {
         if (!g_look_forced) std::fprintf(stderr, "[video] PS2_LOOK=%s is not crisp, crisp_edges, soft, soft_edges, sharp, sharp_edges or 0 to 5, ignored\n", word.c_str());
     }
     load_keys();
-    // Widescreen: the 'widescreen' line of keys.ini (the quick menu writes it) wins over --widescreen, so the player's last choice stays.
-    if (g_keys.widescreen >= 0 && ps2::g_options.widescreen_built) {
-        std::fprintf(stderr, "[video] widescreen = %s in %s is ignored: this game's 16:9 patch is built in\n", g_keys.widescreen ? "on" : "off", g_keys_path.c_str());
-    } else if (g_keys.widescreen >= 0) {
-        ps2::g_options.widescreen = g_keys.widescreen != 0;
-        ps2::g_options.aspect = g_keys.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
-        std::fprintf(stderr, "[video] widescreen %s from %s\n", g_keys.widescreen ? "on" : "off", g_keys_path.c_str());
-    }
+    // The picture's shape: --aspect, else keys.ini, else the window's own (apply_aspect).
+    g_aspect_fixed = ps2::g_options.aspect_given;
+    apply_aspect();
+    fullscreen = fullscreen || g_keys.fullscreen == 1;
     // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
     // when the graphics start (run_window, after this), so setting it here is in time.
     g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
-    if (!g_scale_locked && g_keys.scale >= 1) {
+    if (SDL_DisplayMode screen; !g_scale_locked && g_keys.scale < 1 && SDL_GetDesktopDisplayMode(0, &screen) == 0) {
+        g_keys.scale = std::clamp((screen.h + 447) / 448, 1, 5);  // the first start: enough to fill the screen
+        ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
+        std::fprintf(stderr, "[video] resolution %dx for a screen of %d x %d\n", g_keys.scale, screen.w, screen.h);
+    } else if (!g_scale_locked && g_keys.scale >= 1) {
         ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
         std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
     }
     // Who draws, the same way: PS2_GS when it is set, else the 'renderer' line of keys.ini, else the painter.
     g_renderer_locked = !ps2::os::env("PS2_GS").empty();
-    if (!g_renderer_locked && g_keys.renderer == 1) {
+    if (!g_renderer_locked && (g_keys.renderer == 1 || (g_keys.renderer < 0 && ps2::gs::offered_backend()))) {
         if (const char *name = ps2::gs::offered_backend()) {
             ps2::os::set_env("PS2_GS", name);
-            std::fprintf(stderr, "[video] renderer %s from %s\n", name, g_keys_path.c_str());
+            std::fprintf(stderr, "[video] renderer %s%s%s\n", name, g_keys.renderer == 1 ? " from " : " (the default)", g_keys.renderer == 1 ? g_keys_path.c_str() : "");
         } else {
             std::fprintf(stderr, "[video] %s asks for the pcsx2 renderer, which is not in this program: the classic one draws\n", g_keys_path.c_str());
         }
@@ -1999,7 +2304,7 @@ bool open_window(bool fullscreen) {
         ps2::os::set_env("PS2_PACE", g_keys.pace);
         ps2::os::set_env("PS2_PACE_FROM", g_keys_path);
     }
-    g_scale_now = std::clamp(std::atoi(ps2::os::env("PS2_SCALE").c_str()), 1, 4);
+    g_scale_now = std::clamp(std::atoi(ps2::os::env("PS2_SCALE").c_str()), 1, 8);
     g_scale_next = g_scale_now;
     ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_now));
     // the 2D art filter the same way: PS2_SHARP_2D, else the 'sharp_2d' line of keys.ini, else sharp (gpu.cpp reads it at its start)
@@ -2015,7 +2320,9 @@ bool open_window(bool fullscreen) {
     if (hidden) flags |= SDL_WINDOW_HIDDEN;
     g_game_title = ps2::os::env("PS2_WINDOW_TITLE");
     const std::string initial_title = g_game_title.empty() ? g_speed_title : g_game_title + "   |   " + g_speed_title;
-    g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
+    int window_h = 720, window_w = std::clamp(static_cast<int>(720 * ps2::aspect_wanted() + 0.5f), 960, 1720);
+    std::sscanf(ps2::os::env("PS2_WINDOW_SIZE").c_str(), "%dx%d", &window_w, &window_h);
+    g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, window_w, window_h, flags);
     if (!g_window) {
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return false;

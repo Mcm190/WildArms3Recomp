@@ -26,9 +26,12 @@ enum Action {
 // An input is a number: a keyboard scancode (SDL's, below 512: the key by its place on the keyboard), or one of these.
 constexpr int kMouseLeft = 1000, kMouseMiddle = 1001, kMouseRight = 1002, kMouseX1 = 1003, kMouseX2 = 1004;
 constexpr int kWheelUp = 1010, kWheelDown = 1011;
+// On a controller an input is SDL's button number, or one of the two triggers.
+constexpr int kPadLeftTrigger = 100, kPadRightTrigger = 101;
 
 struct Config {
     std::vector<int> inputs[ActionCount];
+    std::vector<int> pads[ActionCount];  // the controller's buttons for the D-pad and Cross to Select; the sticks are fixed
     int mouse_stick = 0;       // 0 the mouse moves no stick, 1 it pushes the left stick, 2 the right stick
     double mouse_speed = 1.0;  // 0.1 to 10
     int mouse_invert = 0;      // 0 none, 1 left-right, 2 up-down, 3 both
@@ -38,6 +41,13 @@ struct Config {
     int renderer = -1;         // who draws at the next start: 0 classic (the painter), 1 pcsx2 (PCSX2's renderer), -1 when the file has no 'renderer' line
     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
     std::string pace;          // the picture pace ('30', '60', 'off', ...; ps2/pace.hpp) used at the next start, "" when the file has no 'pace' line
+    int mouse_camera = 0;      // 1: the mouse turns the game's camera, which is L1 and R1 to the game
+    int stick_camera = 1;      // 1: the right stick to the side does so too
+    int rumble = 100;          // percent
+    int volume = 100;          // percent
+    int mute_background = 0;   // 1: no sound while another window is in front
+    int fullscreen = -1;       // -1 when the file has no line
+    float aspect = -1;         // width to height; 0 the window's own shape, -1 when the file has no 'aspect' line
     int widescreen = -1;       // the quick menu's widescreen switch: 1 on (16:9), 0 off (4:3), -1 when the file has no 'widescreen' line
 };
 
@@ -61,11 +71,27 @@ const char *sharp_2d_word(int sharp);  // "soft", "sharp", "sharpest"
 // the same for the 'widescreen' line (on / off; the quick menu writes it the moment it switches)
 std::string with_widescreen(const std::string &file_text, bool on);
 
+// the same for any other line: with_setting(text, "volume", "80")
+std::string with_setting(const std::string &file_text, const std::string &name, const std::string &value);
+
+// The ready-made layouts for keyboard and mouse. The first one is the default.
+constexpr int kSchemeCount = 3;
+const char *scheme_name(int scheme);
+int scheme_of(const Config &config);  // -1: the player's own
+void apply_scheme(Config &config, int scheme, std::vector<int> &changed);
+
 const char *action_name(int action);  // the word used in keys.ini
 
 // The quick menu's "Change keys" page (docs/keys.md): one line for every button of the controller and for roll and rage, in the order of
 // keys.ini (the actions 0 to kChangeableCount - 1; help and menu are left to the file).
 constexpr int kChangeableCount = Rage + 1;
+constexpr int kMenuCount = Select + 1;  // the ones the menu shows: roll and rage are for other games
+inline bool on_pad(int action) { return (action >= DpadUp && action <= DpadRight) || (action >= Cross && action <= Select); }
+std::string pad_name(int input);  // "a", "leftshoulder", "lefttrigger": SDL's words, as in keys.ini
+std::string with_pads(const std::string &file_text, int action, const std::vector<int> &inputs);
+// as assign_input and restore_default_inputs, for the controller
+bool assign_pad(Config &config, int action, int input, std::vector<int> &changed, std::string &message);
+void restore_default_pads(Config &config, std::vector<int> &changed);
 const char *action_label(int action);                      // "Square", "Left stick Up", "Rage (L3 + R3)"
 std::string keys_text(const Config &config, int action);   // "Left Mouse", "Space, Enter, Keypad Enter", "none"
 // keys.ini text with the line of `action` set to the keys in `config` (other lines, comments included, untouched; the line is added at the end when missing)

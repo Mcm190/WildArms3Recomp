@@ -896,6 +896,7 @@ int main(int argc, char **argv) {
             if (!(width > 0.0 && height > 0.0)) return usage();
             ps2::g_options.aspect = std::clamp(static_cast<float>(width / height), 4.0f / 3.0f, 4.0f);
             ps2::g_options.widescreen = ps2::g_options.aspect > 1.34f;
+            ps2::g_options.aspect_given = true;
         }
         else if (a == "--language" && i + 1 < argc) {
             // the language the console is set to, which multi-language discs (Urban Reign PAL: en fr de es it) show their text in

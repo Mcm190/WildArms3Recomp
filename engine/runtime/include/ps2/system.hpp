@@ -44,6 +44,7 @@ struct Options {
     bool trace_threads = false;
     bool pal = true;
     bool widescreen = false;            // the picture is wider than 4:3 (follows `aspect`)
+    bool aspect_given = false;          // --aspect: the player's own choice in keys.ini does not count for this run
     float aspect = 4.0f / 3.0f;         // width to height of the picture in the window: 4:3, 16:9, 21:9, ... The game's camera widens with it (game_hooks.cpp)
     // True when the 16:9 picture is part of the build and cannot be switched back to 4:3: --widescreen together with --patches and no
     // --widescreen-patches (what port.sh and the app pass for a game built with a 16:9 patch section: its code is compiled into the
