@@ -12,7 +12,7 @@ RecompLauncher sets it up from the same files.
 ### New in 1.0.3
 
 - The window for entering a character's name is no longer broken into pieces in widescreen and ultrawide.
-- Updating from 1.0.2 does not need the game to be built again. Updating from 1.0.0 or 1.0.1 does, once (see below).
+- **Updating:** on Windows the game has to be built once more, so press Build the Game again. On Linux and Steam Deck that is only needed when coming from 1.0.0 or 1.0.1. Your settings and memory card are kept.
 
 ### New in 1.0.2
 
