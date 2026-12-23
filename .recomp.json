@@ -1,0 +1,15 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Wild Arms 3",
+  "wikidata": "Q2058722",
+  "system": "PS2",
+  "type": "recomp",
+  "project": "Wild Arms 3 Recompiled",
+  "status": "released",
+  "original": { "region": "USA", "revision": "1.01", "serial": "SCUS-97203" },
+  "targets": ["Windows", "Linux", "Steam Deck"],
+  "toolchain": "Ps2-native-recomp",
+  "approach": "Static recompilation of the EE and vector unit code to C++, PCSX2's hardware renderer; game code is built on the player's PC on first run",
+  "maintainers": [{ "name": "Mcm190", "link": "https://github.com/Mcm190" }],
+  "launchers": [{ "path": "recomplauncher.json" }]
+}
