@@ -9,6 +9,11 @@ Choose your disc image, choose a game folder, and press Build the Game. That hap
 
 RecompLauncher sets it up from the same files.
 
+### New in 1.0.2
+
+- Fixed a crash at the start of battles in some places ("no translated code at 0x019C00C0" or "0x019C0320" in the log). Four more functions that could have stopped the game the same way are now included.
+- **Updating from an earlier version:** the game has to be built once more, so press Build the Game again. Your settings and memory card are kept.
+
 ### New in 1.0.1
 
 - The game now tells RecompLauncher the same game id that RecompLauncher uses for it, for the achievements. They appear in RecompLauncher once its team has accepted the list. Nothing else has changed.
