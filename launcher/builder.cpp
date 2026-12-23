@@ -201,7 +201,8 @@ Builder::Builder(const fs::path &program_dir, const fs::path &data_dir) : builde
 
 fs::path Builder::library() const { return work_ / library_name(); }
 
-// FNV-1a over everything that decides the library: the translators, the glue, the headers, the entry points, the compiler's flags.
+// FNV-1a over everything that decides the library: the translators, the glue, the headers, the entry points, the compiler's flags,
+// and the code that finds the functions on the disc (WA3_DISC_READER: checksum of game_disc.cpp, launcher.cmake).
 std::string Builder::stamp() const {
     std::uint64_t h = 1469598103934665603ull;
     const auto mix = [&h](const std::string &s) {
@@ -210,6 +211,7 @@ std::string Builder::stamp() const {
     };
     mix(target());
     for (const char *f : kFlags) mix(f);
+    mix(WA3_DISC_READER);
     std::vector<fs::path> files;
     std::error_code ec;
     for (const auto &e : fs::directory_iterator(builder_, ec))

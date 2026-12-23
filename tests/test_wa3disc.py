@@ -95,6 +95,11 @@ class Disc(unittest.TestCase):
         o = w.Overlay(overlay(1, 'a.bin', [w.JR_RA, NOP, NOP, NOP, w.JR_RA, NOP, NOP, NOP, 0x27BDFFF0, w.JR_RA, NOP, NOP]))
         self.assertEqual(o.entries(), [64, 80, 96])
 
+    def test_function_after_a_final_jump(self):
+        # j elsewhere, delay slot, and at once the next function, which nothing in the overlay names
+        o = w.Overlay(overlay(1, 'a.bin', [0x24020001, NOP, 2 << 26 | 0x100000 >> 2, NOP, 0x27BDFFF0, NOP, w.JR_RA, NOP]))
+        self.assertEqual(o.entries(), [64, 80])
+
     def test_damaged_headers(self):
         good = overlay(1, 'a.bin', [NOP] * 16)
         with self.assertRaises(w.DiscError):
@@ -111,8 +116,35 @@ class Disc(unittest.TestCase):
             'BTL/BTLDMEP.BIN': pad(o(245, 'c.bin', 0x19C0000), 0x10000) * 2,  # repeats are normal here
         }
 
+    def boot(self, pointers={}):
+        """An executable with empty tables, but for {file offset: pointer}."""
+        exe = bytearray(0x1B8000)
+        for at, x in pointers.items():
+            struct.pack_into('<I', exe, at, x)
+        return {w.BOOT: bytes(exe)}
+
+    def test_functions_named_by_the_executable(self):
+        # +8 of 'two' (slot 0) and 'one' (slot 1): in the middle of straight code, so only the tables show them
+        text = [0x24020001] * 4 + [w.JR_RA, NOP]
+        files = self.archives([overlay(2, 'two.bin', text), overlay(1, 'one.bin', text)])
+        stg, dmep = w.ARCHIVES[0][2], w.ARCHIVES[2][2]
+        files.update(self.boot({stg: BASE + 72, stg + 4: BASE + 76, stg + 8: BASE + 64,  # there is no slot 2
+                                dmep + 12: 0x19C0000 + 68, dmep: 0x19C0000 + 0x4000, dmep + 4: 0x100000}))
+        iso = self.iso(files)
+        self.assertEqual(w.called_by_executable(iso), {2: {72}, 1: {76}, 245: {68}})
+        w.write_overlays(iso, self.dir.name)
+        with open(os.path.join(self.dir.name, 'overlay_entries.txt')) as f:
+            self.assertEqual(f.read().split(), ['008B0000_one:40', '008B0000_one:4c', '008B0000_two:40', '008B0000_two:48',
+                                                '01980000_b:40', '019C0000_c:40', '019C0000_c:44'])
+
+    def test_executable_without_tables(self):
+        files = self.archives([overlay(1, 'one.bin', [w.JR_RA, NOP])])
+        files[w.BOOT] = b'short'
+        with self.assertRaises(w.DiscError):
+            w.called_by_executable(self.iso(files))
+
     def test_catalogue_and_output(self):
-        iso = self.iso(self.archives([overlay(2, 'two.bin', [w.JR_RA, NOP]), overlay(1, 'one.bin', [w.JR_RA, NOP])]))
+        iso = self.iso({**self.archives([overlay(2, 'two.bin', [w.JR_RA, NOP]), overlay(1, 'one.bin', [w.JR_RA, NOP])]), **self.boot()})
         self.assertEqual([o.id for o in w.catalogue(iso)], [1, 2, 90, 245])
         self.assertEqual(w.write_overlays(iso, self.dir.name), (4, 4))
         self.assertEqual(sorted(os.listdir(os.path.join(self.dir.name, 'overlays'))),

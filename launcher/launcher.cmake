@@ -28,3 +28,8 @@ add_dependencies(wa3_builder eerecomp vurecomp)
 if(WA3_ZIG)
     add_custom_command(TARGET wa3_builder POST_BUILD COMMAND ${CMAKE_COMMAND} -E create_symlink "${WA3_ZIG}" "${CMAKE_BINARY_DIR}/app/builder/zig" VERBATIM)
 endif()
+
+# Part of the stamp on a player's built game (builder.cpp): when the code that reads the disc changes, the game is built again.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${WA3_ROOT}/launcher/game_disc.cpp")
+file(SHA256 "${WA3_ROOT}/launcher/game_disc.cpp" WA3_DISC_READER)
+set_source_files_properties("${WA3_ROOT}/launcher/builder.cpp" PROPERTIES COMPILE_DEFINITIONS "WA3_DISC_READER=\"${WA3_DISC_READER}\"")

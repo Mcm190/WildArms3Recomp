@@ -20,6 +20,9 @@ Built with Metrowerks CodeWarrior. Uncompressed, one per slot, each starting wit
 - Overlays with the same name and ID repeat in several slots with identical contents.
 - Slots hold stale linker output after each overlay. It looks like code, but 99.6% of its function endings are byte-identical to code in a real overlay or the executable.
 - `batldtes` (245) is empty.
+- The executable calls into them through three tables, indexed by slot: 0x2B5040 (`STGEVTP`, one pointer; the slot is the map number),
+  0x2B1F50 (`BTLOVR`, 16 bytes per slot, the pointer first) and 0x2B2B50 (`BTLDMEP`, two pointers: set up, then every picture; the slot is
+  the battle background at 0x576E56). Some of these functions follow one that ends with a jump and are named nowhere else.
 
 ## VU1 programs
 

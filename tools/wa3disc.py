@@ -29,7 +29,13 @@ import sys
 SECTOR = 2048
 BOOT = 'SCUS_972.03'
 BOOT_SHA256 = '9d545fdafbb33cb720444237fab832bf353a521d372281749484ee97007fb75c'
-ARCHIVES = (('STG/STGEVTP.BIN', 0x40000), ('BTL/BTLOVR.BIN', 0x20000), ('BTL/BTLDMEP.BIN', 0x10000))
+# path, slot size, and the executable's table of functions to call in the overlay of each slot: file offset, bytes from one slot's
+# pointers to the next's, pointers per slot. For some functions this table is the only thing that shows them.
+ARCHIVES = (
+    ('STG/STGEVTP.BIN', 0x40000, 0x1B7140, 4, 1),   # 0x2B5040
+    ('BTL/BTLOVR.BIN', 0x20000, 0x1B4050, 16, 1),   # 0x2B1F50
+    ('BTL/BTLDMEP.BIN', 0x10000, 0x1B4C50, 8, 2),   # 0x2B2B50: set up, then every picture
+)
 MAGIC = b'MWo3'
 HEADER = 64
 MIN_IMAGE = 0x400  # eerecomp ignores images smaller than this
@@ -123,7 +129,8 @@ class Overlay:
         for i, x in enumerate(w[HEADER // 4:], HEADER // 4):
             if x >> 26 in (2, 3):
                 add(((self.base + i * 4 + 4) & 0xF0000000) | (x & 0x3FFFFFF) << 2)
-        # 2. the first instruction after a return, past its delay slot and the alignment padding
+        # 2. the first instruction after a return, past its delay slot and the alignment padding; a function that ends by calling
+        #    another one ends with a jump instead
         first = True
         i = HEADER // 4
         while i < len(w):
@@ -134,7 +141,7 @@ class Overlay:
                     found.add(i * 4)
                 first = False
                 continue  # this instruction may be a return itself: an empty function
-            if w[i] == JR_RA:
+            if w[i] == JR_RA or w[i] >> 26 == 2:
                 i += 2
                 # a return in the middle of a function is followed by code at once; only aligned positions start one
                 if i < len(w) and (w[i] == 0 or i % 2 == 0):
@@ -161,7 +168,7 @@ class Overlay:
 def catalogue(iso):
     """The distinct overlays of the disc, in id order."""
     by_id = {}
-    for path, slot in ARCHIVES:
+    for path, slot, *_ in ARCHIVES:
         d = iso.read(path)
         for p in range(0, len(d), slot):
             if d[p:p + 4] != MAGIC:
@@ -172,15 +179,32 @@ def catalogue(iso):
     return [by_id[k] for k in sorted(by_id)]
 
 
+def called_by_executable(iso):
+    """{overlay id: offsets of the functions that the executable's tables name in it}"""
+    exe = iso.read(BOOT)
+    found = {}
+    for path, slot, table, stride, pointers in ARCHIVES:
+        d = iso.read(path)
+        for k, p in enumerate(range(0, len(d), slot)):
+            o = Overlay(d[p:p + slot])
+            if table + k * stride + 4 * pointers > len(exe):
+                raise DiscError('no table for %s at %#x of the executable' % (path, table))
+            for a in struct.unpack_from('<%dI' % pointers, exe, table + k * stride):
+                if HEADER <= a - o.base < HEADER + o.text and a & 3 == 0:
+                    found.setdefault(o.id, set()).add(a - o.base)
+    return found
+
+
 def write_overlays(iso, out):
     folder = os.path.join(out, 'overlays')
     os.makedirs(folder, exist_ok=True)
     count = 0
     lines = []
+    called = called_by_executable(iso)
     for o in catalogue(iso):
         with open(os.path.join(folder, o.stem + '.bin'), 'wb') as f:
             f.write(o.padded())
-        for at in o.entries():
+        for at in sorted(called.get(o.id, set()).union(o.entries())):
             lines.append('%s:%x' % (o.stem, at))
         count += 1
     with open(os.path.join(out, 'overlay_entries.txt'), 'w', newline='\n') as f:

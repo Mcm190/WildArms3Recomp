@@ -21,7 +21,9 @@ using Bytes = std::vector<std::uint8_t>;
 
 constexpr const char *kBoot = "SCUS_972.03";
 constexpr const char *kBootSha256 = "9d545fdafbb33cb720444237fab832bf353a521d372281749484ee97007fb75c";
-constexpr struct { const char *path; std::uint32_t slot; } kArchives[] = {{"STG/STGEVTP.BIN", 0x40000}, {"BTL/BTLOVR.BIN", 0x20000}, {"BTL/BTLDMEP.BIN", 0x10000}};
+// `table`: the executable's table of functions to call in the overlay of each slot (file offset, bytes per slot, pointers per slot)
+constexpr struct { const char *path; std::uint32_t slot, table, stride, pointers; } kArchives[] = {
+    {"STG/STGEVTP.BIN", 0x40000, 0x1B7140, 4, 1}, {"BTL/BTLOVR.BIN", 0x20000, 0x1B4050, 16, 1}, {"BTL/BTLDMEP.BIN", 0x10000, 0x1B4C50, 8, 2}};
 constexpr std::uint32_t kHeader = 64, kMinImage = 0x400, kReturn = 0x03E00008;
 
 std::uint32_t u32(const Bytes &b, std::size_t at) {
@@ -53,12 +55,13 @@ struct Overlay {
     std::uint32_t id, base, text;
     std::string stem;
     Bytes image;
+    std::set<std::uint32_t> called;  // offsets of the functions that the executable's tables name
 
-    // offsets of every function start that the image itself shows
+    // offsets of every function start that the image itself or the executable shows
     std::set<std::uint32_t> entries() const {
         const std::size_t n = (kHeader + text) / 4;
         const std::uint32_t lo = base + kHeader, hi = lo + text;
-        std::set<std::uint32_t> found;
+        std::set<std::uint32_t> found = called;
         const auto w = [&](std::size_t i) { return u32(image, i * 4); };
         const auto add = [&](std::uint32_t a) {
             if (a >= lo && a < hi && !(a & 3)) found.insert(a - base);
@@ -66,14 +69,14 @@ struct Overlay {
         for (std::size_t i = kHeader / 4; i < n; ++i)  // 1. calls and jumps
             if (const std::uint32_t x = w(i); x >> 26 == 2 || x >> 26 == 3) add(((base + static_cast<std::uint32_t>(i) * 4 + 4) & 0xF0000000u) | (x & 0x3FFFFFFu) << 2);
         bool first = true;
-        for (std::size_t i = kHeader / 4; i < n;) {  // 2. the first instruction after a return, its delay slot and the padding
+        for (std::size_t i = kHeader / 4; i < n;) {  // 2. the first instruction after a return or a final jump, its delay slot and the padding
             if (first) {
                 while (i < n && w(i) == 0) ++i;
                 if (i < n) found.insert(static_cast<std::uint32_t>(i) * 4);
                 first = false;
                 continue;
             }
-            if (w(i) == kReturn) {
+            if (w(i) == kReturn || w(i) >> 26 == 2) {
                 i += 2;
                 if (i < n && (w(i) == 0 || i % 2 == 0)) first = true;
                 continue;
@@ -143,6 +146,10 @@ std::string extract_disc(const std::string &iso, const fs::path &more_entries, c
             o.image.assign(d.begin() + static_cast<std::ptrdiff_t>(p), d.begin() + static_cast<std::ptrdiff_t>(p + size));
             const auto [it, fresh] = overlays.try_emplace(o.id, o);
             if (!fresh && it->second.image != o.image) return damaged;
+            const std::size_t table = archive.table + p / archive.slot * archive.stride;
+            if (table + 4 * archive.pointers > boot.size()) return "The game program has no table of overlay functions where it should be.";
+            for (std::uint32_t k = 0; k < archive.pointers; ++k)
+                if (const std::uint32_t at = u32(boot, table + 4 * k) - o.base; at >= kHeader && at < kHeader + o.text && !(at & 3)) it->second.called.insert(at);
         }
     }
     std::set<std::string> lines;
