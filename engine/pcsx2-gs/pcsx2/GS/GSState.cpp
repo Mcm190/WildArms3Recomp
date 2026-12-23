@@ -5869,7 +5869,10 @@ __forceinline void GSState::KeepShape(u32 head, u32 tail, u32 xy_tail)
 			return; // the whole width: a fade, a background
 		if (hi <= 0 || lo >= right)
 			return; // parked beside the picture: it must not come into view
-		if (!overlay || z == 0xFFFFB6 || z == 0xFFFFC1)
+		// The window for entering a name lies at the depth of the balloons over heads, but has the textures of all windows: letters and frame.
+		const u32 texture = m_context->TEX0.TBP0;
+		const bool window = z == 0xFFFFC1 && (!PRIM->TME || texture == 0x1A40 || texture == 0x1180);
+		if (!overlay || z == 0xFFFFB6 || (z == 0xFFFFC1 && !window))
 		{
 			// dust, and the balloons over heads: they stay where they are in the 3D world
 			place(first, 2, narrow(a, (a + b) / 2));
@@ -5894,8 +5897,8 @@ __forceinline void GSState::KeepShape(u32 head, u32 tail, u32 xy_tail)
 	}
 	else if constexpr (prim != GS_POINTLIST && prim != GS_INVALID)
 	{
-		if ((prim == GS_LINELIST || prim == GS_LINESTRIP) && z == 0xFFFFC1)
-			return; // speed lines over the whole picture
+		if ((prim == GS_LINELIST || prim == GS_LINESTRIP) && z == 0xFFFFC1 && PRIM->IIP)
+			return; // speed lines over the whole picture (the flat ones are the boxes in the window for entering a name)
 		const s32 x = static_cast<s32>(last->XYZ.X) - offset;
 		if (overlay && x > 0 && x < right) // (beside the picture: as above)
 			place(last, 1, narrow(x, middle));
