@@ -9,6 +9,11 @@ Choose your disc image, choose a game folder, and press Build the Game. That hap
 
 RecompLauncher sets it up from the same files.
 
+### New in 1.0.3
+
+- The window for entering a character's name is no longer broken into pieces in widescreen and ultrawide.
+- Updating from 1.0.2 does not need the game to be built again. Updating from 1.0.0 or 1.0.1 does, once (see below).
+
 ### New in 1.0.2
 
 - Fixed a crash at the start of battles in some places ("no translated code at 0x019C00C0" or "0x019C0320" in the log). Four more functions that could have stopped the game the same way are now included.
