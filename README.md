@@ -1,4 +1,4 @@
-# Wild Arms 3 Recompiled
+# Wild Arms 3 Recompiled 
 
 A static recompilation of **Wild Arms 3** (PlayStation 2, USA, SCUS-97203) for Linux and Windows. The game's own code, for the main processor and for the vector units, is translated to C++ and compiled for your PC, from your own disc image.
 
