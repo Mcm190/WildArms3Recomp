@@ -20,7 +20,7 @@ You need an **.iso of your own Wild Arms 3 disc: the USA release, SCUS-97203** (
 [RecompLauncher](https://recomplauncher.com) can set it up from the same downloads, with the common settings on its own page.
 
 ## Screenshots
-
+ 
 Ultrawide widens the view instead of stretching it. The HUD, text boxes and other 2D art keep their proportions.
 
 ![Midland Station at 21:9](docs/images/ultrawide-21x9.jpg)
