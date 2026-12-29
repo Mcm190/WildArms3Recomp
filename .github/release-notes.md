@@ -1,6 +1,6 @@
 Wild Arms 3 (PlayStation 2, USA) as a native PC program, built on your PC from your own disc.
 
-**You need** an .iso of your own Wild Arms 3 disc: the USA release, SCUS-97203. Nothing of the game is in these downloads.
+**You need** an .iso or .chd of your own Wild Arms 3 disc: the USA release, SCUS-97203. Nothing of the game is in these downloads.
 
 - **Linux, Steam Deck:** the `.AppImage`. Make it executable and start it.
 - **Windows 10 or 11:** the `.zip`. Unpack it and start `WildArms3Recomp.exe`.
@@ -8,6 +8,11 @@ Wild Arms 3 (PlayStation 2, USA) as a native PC program, built on your PC from y
 Choose your disc image, choose a game folder, and press Build the Game. That happens once and takes a few minutes. Then play.
 
 RecompLauncher sets it up from the same files.
+
+### New in 1.0.4
+
+- The disc image can be a .chd now, made with chdman's `createdvd` or `createcd`. It is read as it is, without unpacking, both to build the game and to play.
+- **Updating:** on Windows the game has to be built once more, so press Build the Game again. On Linux and Steam Deck that is only needed when coming from 1.0.0 or 1.0.1. Your settings and memory card are kept.
 
 ### New in 1.0.3
 
