@@ -27,4 +27,4 @@ Only the main processor (EE) and the vector units are recompiled. The IOP's driv
 
 ## Releases
 
-As in the author's other recomps: packages hold the runtime, the translator and a compiler, never game code. First run asks for the ISO and an output folder and builds the game there. `recomplauncher.json` offers the same through a `--prepare` step.
+As in the author's other recomps: packages hold the runtime, the translator and a compiler, never game code. First run asks for the disc image (.iso or .chd) and an output folder and builds the game there. `recomplauncher.json` offers the same through a `--prepare` step.

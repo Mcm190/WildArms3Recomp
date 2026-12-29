@@ -266,7 +266,7 @@ std::string Builder::steps(const std::string &disc, BuildProgress &p) const {
 
     p.say("Checking your disc");
     std::string why;
-    if (check_disc(disc, why) != DiscState::ok) return why;
+    if (check_image(disc, why) != DiscState::ok) return why;
     p.fraction = 0.01f;
     p.say("Reading the game code from your disc");
     if (why = extract_disc(disc, builder_ / "entries.txt", in); !why.empty()) return why;

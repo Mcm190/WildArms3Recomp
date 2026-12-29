@@ -6,10 +6,10 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Wild Arms 3 (USA) disc image (.iso)",
-      "help": "Needs the PlayStation 2 USA release, SCUS-97203, as an .iso (2.68 GB).",
+      "label": "Your Wild Arms 3 (USA) disc image (.iso or .chd)",
+      "help": "Needs the PlayStation 2 USA release, SCUS-97203, as an .iso or .chd.",
       "formats": [
-        { "type": "file", "extensions": ["iso"] }
+        { "type": "file", "extensions": ["iso", "chd"] }
       ]
     }
   ],
@@ -37,7 +37,7 @@
     "logs": [{ "path": "{data}/logs" }]
   },
   "exit_codes": {
-    "2": "That disc image can't be read. Use an .iso of your disc.",
+    "2": "That disc image can't be read. Use an .iso or .chd of your disc.",
     "3": "That's a different game or release. This needs Wild Arms 3 (USA), SCUS-97203.",
     "4": "Building the game was cancelled.",
     "5": "The game couldn't be built or loaded. setup.log in the game's data folder says why."

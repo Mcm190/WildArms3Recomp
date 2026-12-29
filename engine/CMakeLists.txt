@@ -131,6 +131,10 @@ else()
         runtime/src/cop.cpp
         runtime/src/disc.cpp
         runtime/src/disc_folder.cpp
+        runtime/src/disc_chd.cpp
+        recomp/chdunpack/codecs.cpp
+        recomp/chdunpack/flac.cpp
+        recomp/chdunpack/zstd.cpp
         runtime/src/disc_bundle.cpp
         runtime/src/inflate.cpp
         runtime/src/dmac.cpp

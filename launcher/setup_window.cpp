@@ -22,7 +22,7 @@ namespace {
 
 using namespace wa3;
 
-constexpr const char *kDiscNeeded = "Wild Arms 3 for PlayStation 2, USA release, SCUS-97203, as an .iso (2.68 GB)";
+constexpr const char *kDiscNeeded = "Wild Arms 3 for PlayStation 2, USA release, SCUS-97203, as an .iso or .chd";
 constexpr Color kNight{7, 14, 27}, kDeep{4, 7, 14}, kSoftText{190, 200, 218}, kHint{128, 141, 166}, kDust{84, 55, 50}, kError{255, 150, 128}, kGood{143, 220, 170};
 constexpr const char *kButtonA = "\xE2\x86\xA7", *kButtonB = "\xE2\x86\xA6", *kCross = "\xE2\x87\xA3", *kCircle = "\xE2\x87\xA2";
 constexpr float kRowHeight = 56, kFileRow = 40;
@@ -84,7 +84,7 @@ private:
     void look_at_disc() {
         disc_ok_ = false;
         disc_problem_.clear();
-        if (!s_.disc.empty()) disc_ok_ = check_disc(s_.disc, disc_problem_) == DiscState::ok;
+        if (!s_.disc.empty()) disc_ok_ = check_image(s_.disc, disc_problem_) == DiscState::ok;
     }
     void look_at_folder() { built_ = !s_.folder.empty() && Builder(s_.program_dir, ps2::os::path(s_.folder)).up_to_date(); }
 
@@ -149,7 +149,7 @@ private:
             std::error_code e2;
             if (name.empty() || name[0] == '.' || name[0] == '$') continue;
             if (it->is_directory(e2)) list.push_back({name, it->path(), File::folder});
-            else if (std::string end4 = name.size() > 4 ? name.substr(name.size() - 4) : ""; !asking_folder_ && upper(end4) == ".ISO") list.push_back({name, it->path(), File::disc});
+            else if (std::string end4 = name.size() > 4 ? name.substr(name.size() - 4) : ""; !asking_folder_ && (upper(end4) == ".ISO" || upper(end4) == ".CHD")) list.push_back({name, it->path(), File::disc});
         }
         std::sort(list.begin(), list.end(), [](const File &a, const File &b) { return a.kind != b.kind ? a.kind > b.kind : upper(a.name) < upper(b.name); });
         std::vector<File> head;
@@ -431,7 +431,7 @@ private:
         case kPlay:
             hint = !disc_ok_ ? "Choose your disc image first." : built_ ? "Start the game." : "Turns the code on your disc into a program for this PC. This happens once.";
             break;
-        case kDisc: hint = "The .iso you made of your own disc. You can also drop it on this window."; break;
+        case kDisc: hint = "The .iso or .chd you made of your own disc. You can also drop it on this window."; break;
         case kFolder: hint = "The game is built here, about 60 MB. Your saves and settings are kept here too."; break;
         default: hint = "Close this window.";
         }

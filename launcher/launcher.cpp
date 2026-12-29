@@ -2,7 +2,7 @@
 // (builder.cpp); then the game's code is loaded from that folder and the engine's own main (engine/host/main.cpp) runs it.
 //
 //   --data <folder>      the game folder (built code, saves, settings) instead of the one chosen last
-//   --rom <iso>          the disc image instead of the one chosen last
+//   --rom <iso or chd>   the disc image instead of the one chosen last
 //   --no-launcher        no first screen: builds if that is needed, then starts the game
 //   --prepare            only builds, without a window: RecompLauncher's setup step. Prints "progress <0 to 1> <what>"
 //   --version
@@ -98,7 +98,7 @@ void print(const std::string &line) {
 int prepare(const std::string &disc, const std::string &folder, const wa3::Builder &builder) {
     std::string why;
     print("progress 0.000 Checking your disc");
-    if (const auto state = wa3::check_disc(disc, why); state != wa3::DiscState::ok) {
+    if (const auto state = wa3::check_image(disc, why); state != wa3::DiscState::ok) {
         print("wrong-input game " + why);
         return state == wa3::DiscState::unreadable ? 2 : 3;
     }
@@ -143,7 +143,7 @@ int start(std::vector<std::string> args) {
         return std::string();
     };
     if (flag("--help"))
-        return print("Usage: WildArms3Recomp [--rom <disc.iso>] [--data <game folder>] [option]\n"
+        return print("Usage: WildArms3Recomp [--rom <disc.iso or .chd>] [--data <game folder>] [option]\n"
                      "  (none)         the first screen: choose the disc and folder, build, play\n"
                      "  --no-launcher  start the game at once; the game must be built already\n"
                      "  --prepare      build the game without a window, then stop\n"
@@ -163,7 +163,7 @@ int start(std::vector<std::string> args) {
 
     std::string why;
     if (no_launcher) {
-        if (const auto state = wa3::check_disc(setup.disc, why); state != wa3::DiscState::ok) {
+        if (const auto state = wa3::check_image(setup.disc, why); state != wa3::DiscState::ok) {
             std::fprintf(stderr, "[setup] %s: %s\n", setup.disc.c_str(), why.c_str());
             return state == wa3::DiscState::unreadable ? 2 : 3;
         }

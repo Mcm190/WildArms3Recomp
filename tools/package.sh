@@ -13,7 +13,7 @@ common() {  # $1 = the program's folder
     cp -rL "$app/builder" "$1/builder"; rm -rf "$1/builder/zig/doc"
     cp "$root/README.md" "$root/LICENSE" "$1/"; cp "$root/engine/NOTICE.txt" "$1/NOTICE.txt"; cp -r "$root/licenses" "$1/licenses"
     # never anything of the game in a package
-    local bad; bad="$(find "$1" \( -iname 'SCUS*' -o -iname '*.iso' -o -iname 'wa3_game*' -o -iname '*.ps2' -o -iname 'boot.elf' -o -iname '*.state' \) -print)"
+    local bad; bad="$(find "$1" \( -iname 'SCUS*' -o -iname '*.iso' -o -iname '*.chd' -o -iname 'wa3_game*' -o -iname '*.ps2' -o -iname 'boot.elf' -o -iname '*.state' \) -print)"
     [ -z "$bad" ] || { echo "game files in the package: $bad" >&2; exit 1; }
 }
 

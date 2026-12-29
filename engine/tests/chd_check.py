@@ -14,6 +14,9 @@ Each must unpack to exactly the bytes it was made from. Also checked: a few rand
 The native unpacker (recomp/chdunpack, built into build/tools by scripts/setup.sh and port.sh) must give the same bytes and the same
 refusals as scripts/chd.py for every file: it is found in build/tools, or named with --chdunpack PATH. Without it those checks are
 skipped and the output says so.
+
+The runner reads a .chd without unpacking it (runtime/src/disc_chd.cpp). --reader PATH names a built ps2discinputtest, which reads every
+one of the files through it, in reads of varying length; the bytes must be the same, and a damaged file must not crash it.
 """
 import base64
 import hashlib
@@ -36,6 +39,7 @@ EXTRACT = os.path.join(HERE, '..', 'scripts', 'extract_disc.py')
 failed = 0
 checks = 0
 NATIVE = None  # the path of chdunpack, when there is one
+READER = None  # the path of ps2discinputtest, when it is named
 
 
 def check(ok, message):
@@ -305,6 +309,16 @@ def check_native(label, tool, chd_path, expect, sha1=None):
         os.remove(out)
 
 
+def check_reader(label, chd_path, expect):
+    out = chd_path + '.read'
+    done = subprocess.run([READER, '--read-pack', chd_path, out], capture_output=True, text=True, errors='replace')
+    if done.returncode != 0:
+        return check(False, '%s: the runner does not read it: %s' % (label, done.stderr[-300:]))
+    with open(out, 'rb') as f:
+        check(f.read() == expect[:len(expect) // 2048 * 2048], '%s: the runner reads other bytes' % label)
+    os.remove(out)
+
+
 def damaged_cases(tmp, name, raw):
     """Files that must be refused with a clear message and leave nothing behind."""
     cases = {
@@ -323,6 +337,9 @@ def damaged_cases(tmp, name, raw):
                                           env=dict(os.environ, PS2_CHD_NATIVE='0')))]
         if NATIVE:
             runs.append(('chdunpack', native_run(NATIVE, path, out)))
+        if READER:  # a damaged file is refused, or the damaged parts read as zeros; it never ends the program
+            done = subprocess.run([READER, '--read-pack', path, out + '.read'], capture_output=True, timeout=60)
+            check(done.returncode in (0, 2), '%s: the runner ended with %d' % (path, done.returncode))
         for who, done in runs:
             check(done.returncode != 0, '%s (%s): %s accepted it' % (name, label, who))
             check('Traceback' not in done.stderr, '%s (%s): %s crashed instead of saying what is wrong: %s' % (name, label, who, done.stderr[-200:]))
@@ -335,7 +352,8 @@ def main():
     if args[:1] == ['--make-fixtures']:
         make_fixtures(args[1], os.path.join(HERE, 'chd_fixtures.py'))
         return 0
-    global NATIVE
+    global NATIVE, READER
+    READER = args[args.index('--reader') + 1] if '--reader' in args else None
     NATIVE = args[args.index('--chdunpack') + 1] if '--chdunpack' in args else chd.native_unpacker()
     if not NATIVE:
         print('chd: the native unpacker is not built (build/tools/chdunpack): its checks are skipped')
@@ -349,6 +367,8 @@ def main():
             check_image(name, path, sha1=sha1)
             if NATIVE:
                 check_native(name, NATIVE, path, open(path + '.iso', 'rb').read(), sha1)
+            if READER:
+                check_reader(name, path, open(path + '.iso', 'rb').read())
         check(len(FIXTURES) >= 11, 'fixtures are missing')
         # the codecs really are in the files (a fixture that fell back to "none" would test nothing)
         want = {'dvd-zlib': b'zlib', 'dvd-lzma': b'lzma', 'dvd-huff': b'huff', 'dvd-flac': b'flac', 'dvd-zstd': b'zstd', 'dvd-zstd64k': b'zstd', 'cd1-cdzl': b'cdzl', 'cd1-cdlz': b'cdlz', 'cd2-cdzs': b'cdzs', 'cd2-cdfl': b'cdfl'}
@@ -455,6 +475,8 @@ def live(chdman, tmp, iso, dvd):
         check(hashlib.sha1(open(path + '.iso', 'rb').read()).digest() == hashlib.sha1(expect).digest(), '%s: sha1 differs' % name)
         if NATIVE:
             check_native(name, NATIVE, path, expect)
+        if READER:
+            check_reader(name, path, expect)
 
 
 if __name__ == '__main__':

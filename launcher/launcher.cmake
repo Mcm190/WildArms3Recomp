@@ -8,7 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory("${WA3_ROOT}/lib/recomp_achievements" recomp_achievements)
 target_sources(ps2run PRIVATE host/game_library.cpp ../launcher/launcher.cpp ../launcher/builder.cpp ../launcher/game_disc.cpp ../launcher/setup_window.cpp
     ../launcher/file_dialog.cpp ../launcher/achievements.cpp)
-target_include_directories(ps2run PRIVATE host ../launcher)
+target_include_directories(ps2run PRIVATE host runtime/src ../launcher)
 target_compile_definitions(ps2run PRIVATE PS2_GAME_LIBRARY SDL_MAIN_HANDLED "WA3_VERSION=\"${WA3_VERSION}${WA3_VERSION_SUFFIX}\"")
 target_link_libraries(ps2run PRIVATE rl_achievements)
 if(WIN32)

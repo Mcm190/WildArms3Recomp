@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: No game files, and the achievement list is up to date
         run: |
-          ! git ls-files | grep -iE '(^|/)scus|\.(iso|elf|ps2|bin)$' | grep -v '^engine/'
+          ! git ls-files | grep -iE '(^|/)scus|\.(iso|chd|elf|ps2|bin)$' | grep -v '^engine/'
           python3 tools/make_achievements.py --check
       - name: Version
         id: version

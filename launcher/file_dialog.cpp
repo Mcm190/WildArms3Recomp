@@ -34,7 +34,7 @@ void ask(FileDialog &d, bool folder, const std::string &title, const std::string
         DWORD options = 0;
         dialog->GetOptions(&options);
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | (folder ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST));
-        const COMDLG_FILTERSPEC kinds[] = {{L"Disc images", L"*.iso"}, {L"All files", L"*.*"}};
+        const COMDLG_FILTERSPEC kinds[] = {{L"Disc images", L"*.iso;*.chd"}, {L"All files", L"*.*"}};
         if (!folder) dialog->SetFileTypes(2, kinds);
         IShellItem *item = nullptr;
         if (!start.empty() && SUCCEEDED(SHCreateItemFromParsingName(ps2::os::path(start).make_preferred().c_str(), nullptr, IID_PPV_ARGS(&item)))) {
@@ -75,9 +75,9 @@ void ask(FileDialog &d, bool folder, const std::string &title, const std::string
     }
     std::string command = "env -u LD_LIBRARY_PATH ";  // an AppImage's own libraries are not for it
     if (k && (kde || !z))
-        command += "kdialog --title " + quoted(title) + (folder ? " --getexistingdirectory " + quoted(start) : " --getopenfilename " + quoted(start) + " " + quoted("Disc images (*.iso *.ISO);;All files (*)"));
+        command += "kdialog --title " + quoted(title) + (folder ? " --getexistingdirectory " + quoted(start) : " --getopenfilename " + quoted(start) + " " + quoted("Disc images (*.iso *.ISO *.chd *.CHD);;All files (*)"));
     else
-        command += "zenity --file-selection --title=" + quoted(title) + " --filename=" + quoted(start + "/") + (folder ? " --directory" : " --file-filter='Disc images | *.iso *.ISO' --file-filter='All files | *'");
+        command += "zenity --file-selection --title=" + quoted(title) + " --filename=" + quoted(start + "/") + (folder ? " --directory" : " --file-filter='Disc images | *.iso *.ISO *.chd *.CHD' --file-filter='All files | *'");
     std::FILE *f = popen((command + " 2>/dev/null").c_str(), "r");
     if (!f) {
         d.available = false;

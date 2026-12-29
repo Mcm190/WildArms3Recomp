@@ -10,6 +10,7 @@
 - [x] The Windows program and its compiler start on Windows (GitHub's test PC)
 - [ ] Played on a Windows PC
 - [x] First-run setup: disc image and folder, then the game is built on the player's PC, on Linux and under Proton
+- [x] Disc images as .iso or .chd, the .chd read without unpacking
 - [x] AppImage and Windows zip, made without any game data, also by GitHub
 - [x] RecompLauncher manifest (checked against its rules, not yet tried in RecompLauncher itself)
 - [x] 27 achievements with rules, each seen to unlock ([how](ACHIEVEMENTS.md))

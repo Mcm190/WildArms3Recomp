@@ -21,3 +21,4 @@ Changes made for Wild Arms 3 are the later commits to this folder.
 - `PS2_GAME_LIBRARY` (CMake) and `host/game_library.*`: the translated game can be a .so or .dll loaded at the start instead of a part of the program. `host/main.cpp`'s `main` is `ps2_host_main` there, called by `launcher/`.
 - `runtime/src/system.*`: `on_frame` and `on_state_loaded`, called after a frame and after a quick load; the achievements use them.
 - `host/canvas.hpp`: the text and shape drawing of the PC options, shared with the launcher's screens.
+- `runtime/src/disc_chd.*`: the runner reads a .chd disc image as it is; the parts of `recomp/chdunpack/` that both need are in `chd.hpp`.
